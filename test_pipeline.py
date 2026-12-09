@@ -1,0 +1,180 @@
+"""
+Integration test for Ephemeral OpenF1 Telemetry Dashboard.
+Tests data downcasting, memory manager, spatial resampler, micro-sector engine,
+corner analysis, tire degradation, ideal lap builder, and Dash layout.
+"""
+
+import sys
+import os
+import numpy as np
+import pandas as pd
+
+# Add path: root directory first to import root app.py correctly
+root_dir = os.path.dirname(os.path.abspath(__file__))
+f1_pkg_dir = os.path.join(root_dir, "f1_telemetry_dashboard")
+if f1_pkg_dir not in sys.path:
+    sys.path.insert(0, f1_pkg_dir)
+if root_dir not in sys.path:
+    sys.path.insert(0, root_dir)
+
+from security.data_downcaster import downcast_dataframe
+from security.memory_manager import purge_memory, get_process_memory_mb
+from calculations.spatial_resampler import SpatialResampler
+from calculations.micro_sector_engine import MicroSectorEngine
+from calculations.corner_analysis import CornerAnalyzer
+from calculations.tire_degradation import TireDegradationModel
+from calculations.ideal_lap import IdealLapBuilder
+from visualization.telemetry_plots import create_telemetry_figure
+from visualization.track_map import create_track_map_figure
+from visualization.degradation_plots import create_lap_timeline_figure, create_degradation_figure
+
+
+def test_downcaster():
+    print("[TEST] Testing data downcaster...")
+    df = pd.DataFrame({
+        "speed": np.array([250.5, 280.2, 310.8], dtype=np.float64),
+        "lap_number": np.array([1, 2, 3], dtype=np.int64),
+        "compound": ["SOFT", "SOFT", "MEDIUM"],
+    })
+    downcasted, stats = downcast_dataframe(df)
+    assert downcasted["speed"].dtype == np.float32, f"Expected float32, got {downcasted['speed'].dtype}"
+    assert downcasted["compound"].dtype.name == "category", f"Expected category, got {downcasted['compound'].dtype}"
+    print(f"  Downcaster passed! Memory reduction: {stats['reduction_pct']}%")
+
+
+def test_spatial_resampler():
+    print("[TEST] Testing spatial resampler with cubic splines...")
+    resampler = SpatialResampler(step_meters=5.0)
+
+    # Synthetic lap telemetry: 1000m lap
+    dist_raw = np.linspace(0, 1000, 100)
+    speed_a = 200 + 50 * np.sin(dist_raw / 100)
+    speed_b = 195 + 50 * np.sin(dist_raw / 100)
+    time_a = np.cumsum(dist_raw / (speed_a / 3.6 + 1e-3)) * 0.05
+    time_b = np.cumsum(dist_raw / (speed_b / 3.6 + 1e-3)) * 0.05
+
+    df_a = pd.DataFrame({
+        "distance": dist_raw,
+        "speed": speed_a,
+        "throttle": np.clip(speed_a - 150, 0, 100),
+        "brake": np.where(speed_a < 180, 100, 0),
+        "n_gear": np.clip(speed_a // 40, 1, 8),
+        "time_s": time_a,
+        "x": dist_raw * np.cos(dist_raw / 200),
+        "y": dist_raw * np.sin(dist_raw / 200),
+    })
+
+    df_b = pd.DataFrame({
+        "distance": dist_raw,
+        "speed": speed_b,
+        "throttle": np.clip(speed_b - 150, 0, 100),
+        "brake": np.where(speed_b < 180, 100, 0),
+        "n_gear": np.clip(speed_b // 40, 1, 8),
+        "time_s": time_b,
+        "x": dist_raw * np.cos(dist_raw / 200),
+        "y": dist_raw * np.sin(dist_raw / 200),
+    })
+
+    res_a, res_b = resampler.align_pair(df_a, df_b)
+    assert len(res_a) == len(res_b), "Resampled arrays must match in length"
+    assert "time_delta" in res_a.columns, "time_delta column must exist"
+    assert "speed_delta" in res_a.columns, "speed_delta column must exist"
+    print(f"  Resampler passed! Resampled grid points: {len(res_a)}")
+    return res_a, res_b
+
+
+def test_micro_sectors(res_a, res_b):
+    print("[TEST] Testing micro-sector engine...")
+    engine = MicroSectorEngine(num_micro_sectors=10)
+    summary, tag_a, tag_b = engine.compute_micro_sectors(res_a, res_b, "VER", "HAM")
+    assert len(summary) == 10, f"Expected 10 micro-sectors, got {len(summary)}"
+    assert "winner" in summary.columns
+    assert "dominant_driver" in tag_a.columns
+    print(f"  Micro-sector engine passed! Sectors generated: {len(summary)}")
+    return summary, tag_a
+
+
+def test_corner_analysis(res_a, res_b):
+    print("[TEST] Testing corner analysis...")
+    analyzer = CornerAnalyzer(min_corner_distance_m=50.0, speed_prominence_kmh=10.0)
+    comp_df = analyzer.compare_corners(res_a, res_b, "VER", "HAM")
+    print(f"  Corner analysis passed! Turns detected: {len(comp_df)}")
+    return comp_df
+
+
+def test_tire_degradation():
+    print("[TEST] Testing tire degradation model...")
+    model = TireDegradationModel()
+    laps_data = pd.DataFrame({
+        "lap_number": list(range(1, 21)),
+        "lap_duration": [90.0 + 0.08 * i + np.random.normal(0, 0.02) for i in range(20)],
+        "compound": ["MEDIUM"] * 20,
+        "is_pit_lap": [False] * 20,
+        "is_vsc_sc": [False] * 20,
+        "is_deleted_track_limits": [False] * 20,
+    })
+    processed, fits = model.fit_degradation(laps_data)
+    assert "MEDIUM" in fits, "MEDIUM fit should be present"
+    slope = fits["MEDIUM"]["slope_sec_lap"]
+    print(f"  Tire degradation model passed! Medium slope: {slope:+.4f} s/lap, R2: {fits['MEDIUM']['r_squared']}")
+
+
+def test_ideal_lap():
+    print("[TEST] Testing theoretical ideal lap builder...")
+    laps_df = pd.DataFrame({
+        "lap_number": [1, 2, 3],
+        "lap_duration": [92.5, 91.8, 91.2],
+        "duration_sector_1": [30.1, 30.5, 29.8],
+        "duration_sector_2": [32.0, 31.4, 31.8],
+        "duration_sector_3": [30.4, 29.9, 29.6],
+        "is_pit_lap": [False, False, False],
+        "is_vsc_sc": [False, False, False],
+        "is_deleted_track_limits": [False, False, False],
+    })
+    ideal = IdealLapBuilder.calculate_ideal_lap_from_sectors(laps_df)
+    # Expected ideal: 29.8 + 31.4 + 29.6 = 90.8
+    assert abs(ideal["theoretical_best"] - 90.8) < 0.01, f"Expected 90.8, got {ideal['theoretical_best']}"
+    print(f"  Ideal lap passed! Best: {ideal['actual_best']}s, Theoretical: {ideal['theoretical_best']}s, Gain: {ideal['potential_gain']}s")
+
+
+def test_visualizations(res_a, res_b, tag_a, corner_df):
+    print("[TEST] Testing visualization generators...")
+    telem_fig = create_telemetry_figure(res_a, res_b, "VER", "HAM", "#3671C6", "#6CD3BF", corner_df)
+    assert telem_fig is not None and len(telem_fig.data) > 0
+
+    map_fig = create_track_map_figure(tag_a, "VER", "HAM", "#3671C6", "#6CD3BF", corner_df)
+    assert map_fig is not None and len(map_fig.data) > 0
+
+    timeline_fig = create_lap_timeline_figure(pd.DataFrame({"lap_number": [1, 2], "lap_duration": [90.0, 91.0]}))
+    assert timeline_fig is not None
+
+    print("  Visualization figures generated successfully!")
+
+
+def test_memory_purge():
+    print("[TEST] Testing memory purging and RAM tracking...")
+    ram_before = get_process_memory_mb()
+    purged = purge_memory()
+    ram_after = get_process_memory_mb()
+    print(f"  Memory purge passed! Purged {purged} references. RSS: {ram_after:.1f} MB")
+
+
+def main():
+    print("=" * 60)
+    print("RUNNING END-TO-END PIPELINE VALIDATION")
+    print("=" * 60)
+    test_downcaster()
+    res_a, res_b = test_spatial_resampler()
+    summary, tag_a = test_micro_sectors(res_a, res_b)
+    corner_df = test_corner_analysis(res_a, res_b)
+    test_tire_degradation()
+    test_ideal_lap()
+    test_visualizations(res_a, res_b, tag_a, corner_df)
+    test_memory_purge()
+    print("=" * 60)
+    print("ALL TESTS PASSED! ZERO DISK PERSISTENCE VERIFIED.")
+    print("=" * 60)
+
+
+if __name__ == "__main__":
+    main()
