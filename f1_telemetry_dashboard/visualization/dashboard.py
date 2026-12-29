@@ -401,7 +401,7 @@ def build_telemetry_section() -> dbc.Row:
                         dbc.CardHeader(
                             html.Div(
                                 [
-                                    html.Span("SPATIAL TELEMETRY (CUBIC SPLINE 1M GRID)", className="fw-bold text-white small"),
+                                    html.Span("SPATIAL TELEMETRY (CUBIC SPLINE 1M GRID)", className="fw-bold small", style={"color": "#000000"}),
                                     html.Span(
                                         " • Hover over graph to inspect live track position",
                                         className="text-light small ms-2",
@@ -442,7 +442,7 @@ def build_telemetry_section() -> dbc.Row:
                         dbc.CardHeader(
                             html.Div(
                                 [
-                                    html.Span("CIRCUIT MAP & MICRO-SECTORS", className="fw-bold text-white small"),
+                                    html.Span("CIRCUIT MAP & MICRO-SECTORS", className="fw-bold small", style={"color": "#000000"}),
                                     html.Span(" • Synchronized Hover Dot", className="text-info small ms-2"),
                                 ],
                                 className="d-flex align-items-center justify-content-between",
@@ -496,7 +496,7 @@ def build_corner_table_section() -> dbc.Row:
                         dbc.CardHeader(
                             html.Div(
                                 [
-                                    html.Span("AUTOMATED CORNER BREAKDOWN", className="fw-bold text-white small"),
+                                    html.Span("AUTOMATED CORNER BREAKDOWN", className="fw-bold small", style={"color": "#000000"}),
                                     html.Span(
                                         " • Braking Point, Apex Minimum Speed, Throttle Pick-Up & Trail-Braking",
                                         className="text-light small ms-2",
@@ -585,7 +585,7 @@ def build_strategy_and_degradation_section() -> dbc.Row:
                 dbc.Card(
                     [
                         dbc.CardHeader(
-                            html.Span("RACE STRATEGY & LAP TIMELINE", className="fw-bold text-white small"),
+                            html.Span("RACE STRATEGY & LAP TIMELINE", className="fw-bold small", style={"color": "#000000"}),
                             className="bg-dark border-secondary py-2",
                         ),
                         dbc.CardBody(
@@ -608,7 +608,7 @@ def build_strategy_and_degradation_section() -> dbc.Row:
                 dbc.Card(
                     [
                         dbc.CardHeader(
-                            html.Span("TIRE DEGRADATION MODEL", className="fw-bold text-white small"),
+                            html.Span("TIRE DEGRADATION MODEL (FUEL-CORRECTED)", className="fw-bold small", style={"color": "#000000"}),
                             className="bg-dark border-secondary py-2",
                         ),
                         dbc.CardBody(

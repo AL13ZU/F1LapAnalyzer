@@ -1,6 +1,6 @@
 """
 Tire degradation calculation module.
-Filters valid race laps and fits linear regression models against tire age.
+Filters valid race laps, applies fuel mass burn correction, and fits linear regression models.
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -15,10 +15,12 @@ class TireDegradationModel:
     """
     Filters laps and calculates compound degradation slopes (sec/lap).
     Formula:
-      Degradation model: lap_duration = a * TireAge + b
+      Fuel-corrected lap time: t_corrected = t_lap + 0.050 * (lap_number - 1)
+      Degradation model: t_corrected = a * TireAge + b
     """
 
-    def __init__(self, outlier_cutoff_pct: float = 1.07):
+    def __init__(self, fuel_effect_per_lap_s: float = 0.050, outlier_cutoff_pct: float = 1.07):
+        self.fuel_effect_per_lap_s = fuel_effect_per_lap_s
         self.outlier_cutoff_pct = outlier_cutoff_pct
 
     def filter_valid_pace_laps(self, df_laps: pd.DataFrame) -> pd.DataFrame:
@@ -85,10 +87,10 @@ class TireDegradationModel:
         df_stints: Optional[pd.DataFrame] = None
     ) -> Tuple[pd.DataFrame, Dict[str, Dict]]:
         """
-        Fits linear regression of raw lap times against tire age per tire compound.
+        Calculates fuel-corrected lap times and fits linear regression per tire compound.
 
         Returns:
-            processed_df: DataFrame with valid laps and tyre_age
+            processed_df: DataFrame with t_fuel_corrected and tyre_age
             fits: Dictionary mapping compound name to fit statistics:
                   {compound: {'slope_sec_lap': a, 'intercept': b, 'r_squared': r2, 'count': n}}
         """
@@ -104,6 +106,11 @@ class TireDegradationModel:
             if "tyre_age" not in valid_laps.columns:
                 valid_laps["tyre_age"] = valid_laps["lap_number"]
 
+        # Apply fuel mass burn correction (+0.050s per elapsed lap)
+        min_lap = valid_laps["lap_number"].min()
+        valid_laps["fuel_correction_s"] = (valid_laps["lap_number"] - min_lap) * self.fuel_effect_per_lap_s
+        valid_laps["lap_duration_fuel_corrected"] = valid_laps["lap_duration"] + valid_laps["fuel_correction_s"]
+
         fits: Dict[str, Dict] = {}
         compounds = valid_laps["compound"].unique()
 
@@ -111,7 +118,7 @@ class TireDegradationModel:
             comp_df = valid_laps[valid_laps["compound"] == comp]
             if len(comp_df) >= 3:
                 x = comp_df["tyre_age"].values.astype(float)
-                y = comp_df["lap_duration"].values.astype(float)
+                y = comp_df["lap_duration_fuel_corrected"].values.astype(float)
                 res = linregress(x, y)
                 fits[str(comp)] = {
                     "slope_sec_lap": round(float(res.slope), 4),

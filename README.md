@@ -22,7 +22,7 @@ f1_telemetry_dashboard/
 │   ├── __init__.py
 │   ├── spatial_resampler.py   # Cubic spline fitting & uniform 1m distance grid interpolation
 │   ├── micro_sector_engine.py # Mini-sector timing deltas, speed deficits & dominance mapping
-│   ├── tire_degradation.py    # Clean pace filtering & compound regression slopes
+│   ├── tire_degradation.py    # Fuel-corrected pace filtering & compound regression slopes
 │   ├── corner_analysis.py     # Automated braking, apex min speed, throttle pick-up detection
 │   └── ideal_lap.py           # Theoretical ideal lap builder from sector best splits
 │
@@ -76,9 +76,11 @@ f1_telemetry_dashboard/
 - Computes time delta ($\Delta t = t_B - t_A$) and speed delta ($\Delta v = v_A - v_B$).
 - Identifies the dominant driver per sector and colors track map segments accordingly.
 
-### 6. Tire Degradation (`calculations/tire_degradation.py`)
+### 6. Fuel-Corrected Tire Degradation (`calculations/tire_degradation.py`)
 - Filters out pit in/out laps, SC/VSC laps, and deleted track limits laps.
-- Fits linear regression per tire compound ($\text{lap\_duration} = a \cdot \text{TireAge} + b$) to extract degradation slope ($a = \text{sec/lap}$) and $R^2$.
+- Corrects for fuel mass burn ($\approx -0.050$ s/lap pace advantage due to fuel reduction):
+  $$t_{\text{corrected}} = t_{\text{lap}} + 0.050 \times (L - 1)$$
+- Fits linear regression per tire compound ($t_{\text{corrected}} = a \cdot \text{TireAge} + b$) to extract degradation slope ($a = \text{sec/lap}$) and $R^2$.
 
 ### 7. Theoretical Ideal Lap Builder (`calculations/ideal_lap.py`)
 - Evaluates personal best Sector 1, 2, and 3 splits across all valid laps in the session.
@@ -133,6 +135,6 @@ Open your browser at:
    - 2D Track Map with micro-sector dominance
    - Automated turn-by-turn corner breakdown table
    - Lap timeline with pit, safety car, and deletion markers
-   - Tire wear regression curves
+   - Fuel-corrected tire wear regression curves
 6. **Live Hover Exploration:** Move your mouse over any telemetry curve (e.g. Turn 4 braking zone) to watch the cursor dot track the car's exact position on the 2D circuit map.
 7. **Purge RAM:** Click **"Purge RAM"** or change session to clear all in-RAM caches and trigger explicit garbage collection.

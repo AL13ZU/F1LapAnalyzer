@@ -1,6 +1,6 @@
 """
 Tire degradation and lap timeline plots.
-Renders raw pace regression lines and race lap timeline with safety car, pit, and track limit markers.
+Renders fuel-corrected pace regression lines and race lap timeline with safety car, pit, and track limit markers.
 """
 
 from typing import Dict, Optional
@@ -159,7 +159,7 @@ def create_degradation_figure(
     driver_code: str = "VER",
 ) -> go.Figure:
     """
-    Renders lap times against tire age with linear regression trendlines per compound.
+    Renders fuel-corrected lap times against tire age with linear regression trendlines per compound.
     """
     fig = go.Figure()
 
@@ -193,11 +193,11 @@ def create_degradation_figure(
         fig.add_trace(
             go.Scatter(
                 x=sub["tyre_age"],
-                y=sub["lap_duration"],
+                y=sub["lap_duration_fuel_corrected"],
                 mode="markers",
                 name=f"{driver_code} {comp_str} Laps",
                 marker=dict(size=7, color=comp_color, line=dict(color="#111111", width=1)),
-                hovertemplate=f"<b>{comp_str}</b> Age: %{{x}} laps<br>Lap Time: %{{y:.3f}} s<extra></extra>",
+                hovertemplate=f"<b>{comp_str}</b> Age: %{{x}} laps<br>Fuel-Corrected: %{{y:.3f}} s<extra></extra>",
             )
         )
 
@@ -228,7 +228,7 @@ def create_degradation_figure(
         plot_bgcolor="#1b1b24",
         font=dict(family="Titillium Web, Roboto, Arial, sans-serif", color="#F1F5F9", size=11),
         title=dict(
-            text=f"Tire Degradation Model ({driver_code}): Lap Time vs. Tire Age",
+            text=f"Tire Degradation Model ({driver_code}): Fuel-Corrected Pace vs. Tire Age",
             font=dict(size=13, color="#E5E7EB"),
             x=0.03,
             y=0.98,
@@ -243,7 +243,7 @@ def create_degradation_figure(
             bgcolor="rgba(21, 21, 30, 0.7)",
         ),
         xaxis=dict(title_text="Tire Age (Laps)", gridcolor="#282836"),
-        yaxis=dict(title_text="Lap Time (s)", gridcolor="#282836"),
+        yaxis=dict(title_text="Fuel-Corrected Lap Time (s)", gridcolor="#282836"),
         height=320,
     )
 
