@@ -5,10 +5,10 @@ Implements connection pooling, timeout safety, retries, and clean param handling
 
 import logging
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from functools import lru_cache
 
 from security.memory_manager import register_cache_clear
 
@@ -46,6 +46,19 @@ class OpenF1Client:
         """Purges all in-memory API response caches."""
         self._ram_cache.clear()
 
+    @staticmethod
+    def _build_query_string(params: Dict[str, Any]) -> str:
+        """Builds query string preserving OpenF1 comparison operators (>=, <=, >, <)."""
+        parts = []
+        for k, v in params.items():
+            key_str = str(k)
+            val_str = quote(str(v), safe=":-.TZ")
+            if key_str.endswith((">=", "<=", ">", "<")):
+                parts.append(f"{key_str}{val_str}")
+            else:
+                parts.append(f"{quote(key_str, safe='')}={val_str}")
+        return "&".join(parts)
+
     def get(self, endpoint: str, params: Optional[Dict[str, Any]] = None, use_cache: bool = True) -> List[Dict[str, Any]]:
         """
         Executes a safe GET request to the OpenF1 API.
@@ -58,13 +71,16 @@ class OpenF1Client:
         url = f"{self.BASE_URL}/{endpoint_clean}"
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
 
-        # Build in-RAM cache key
-        cache_key = f"{url}?{sorted(clean_params.items())}" if clean_params else url
+        # Build URL and in-RAM cache key without requests double-encoding >= / <= operators
+        query_string = self._build_query_string(clean_params)
+        request_url = f"{url}?{query_string}" if query_string else url
+        cache_query = self._build_query_string(dict(sorted(clean_params.items())))
+        cache_key = f"{url}?{cache_query}" if cache_query else url
         if use_cache and cache_key in self._ram_cache:
             return self._ram_cache[cache_key]
 
         try:
-            response = self.session.get(url, params=clean_params, timeout=self.timeout)
+            response = self.session.get(request_url, timeout=self.timeout)
             response.raise_for_status()
 
             # Parse JSON exactly once to avoid redundant deserialization

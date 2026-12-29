@@ -8,6 +8,9 @@ import dash_bootstrap_components as dbc
 from dash import html, dcc, dash_table
 import pandas as pd
 
+from visualization.telemetry_plots import create_telemetry_figure
+from visualization.track_map import create_track_map_figure
+
 
 def build_header() -> dbc.Navbar:
     """Creates the top navigation and status bar."""
@@ -41,7 +44,7 @@ def build_header() -> dbc.Navbar:
                                     html.Span(
                                         "| RACE ENGINEERING & SPATIAL TELEMETRY",
                                         style={
-                                            "color": "#AAAAAA",
+                                            "color": "#E5E7EB",
                                             "fontSize": "13px",
                                             "fontWeight": "600",
                                             "letterSpacing": "2px",
@@ -98,7 +101,7 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Year
                         dbc.Col(
                             [
-                                html.Label("Season", className="small text-muted fw-bold mb-1"),
+                                html.Label("Season", className="small text-light fw-bold mb-1"),
                                 dcc.Dropdown(
                                     id="year-selector",
                                     options=[{"label": str(y), "value": y} for y in years],
@@ -114,10 +117,11 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Meeting / Circuit
                         dbc.Col(
                             [
-                                html.Label("Grand Prix / Circuit", className="small text-muted fw-bold mb-1"),
+                                html.Label("Grand Prix / Circuit", className="small text-light fw-bold mb-1"),
                                 dcc.Dropdown(
                                     id="circuit-selector",
-                                    placeholder="Select Circuit...",
+                                    placeholder="Loading circuits...",
+                                    disabled=True,
                                     clearable=False,
                                     className="dash-bootstrap",
                                 ),
@@ -129,10 +133,11 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Session
                         dbc.Col(
                             [
-                                html.Label("Session", className="small text-muted fw-bold mb-1"),
+                                html.Label("Session", className="small text-light fw-bold mb-1"),
                                 dcc.Dropdown(
                                     id="session-selector",
-                                    placeholder="Select Session...",
+                                    placeholder="Waiting for circuit...",
+                                    disabled=True,
                                     clearable=False,
                                     className="dash-bootstrap",
                                 ),
@@ -146,14 +151,15 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                             [
                                 html.Label(
                                     [
-                                        html.Span("Driver A ", className="small text-muted fw-bold"),
+                                        html.Span("Driver A ", className="small text-light fw-bold"),
                                         html.Span("●", id="driver-a-dot", style={"color": "#3671C6"}),
                                     ],
                                     className="mb-1",
                                 ),
                                 dcc.Dropdown(
                                     id="driver-a-selector",
-                                    placeholder="Driver A...",
+                                    placeholder="Waiting for session...",
+                                    disabled=True,
                                     clearable=False,
                                     className="dash-bootstrap",
                                 ),
@@ -167,14 +173,15 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                             [
                                 html.Label(
                                     [
-                                        html.Span("Driver B ", className="small text-muted fw-bold"),
+                                        html.Span("Driver B ", className="small text-light fw-bold"),
                                         html.Span("●", id="driver-b-dot", style={"color": "#6CD3BF"}),
                                     ],
                                     className="mb-1",
                                 ),
                                 dcc.Dropdown(
                                     id="driver-b-selector",
-                                    placeholder="Driver B...",
+                                    placeholder="Waiting for session...",
+                                    disabled=True,
                                     clearable=False,
                                     className="dash-bootstrap",
                                 ),
@@ -186,7 +193,7 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Refresh / Purge Memory Button
                         dbc.Col(
                             [
-                                html.Label("RAM Action", className="small text-muted fw-bold mb-1"),
+                                html.Label("RAM Action", className="small text-light fw-bold mb-1"),
                                 dbc.Button(
                                     "Purge RAM",
                                     id="btn-purge-ram",
@@ -210,10 +217,11 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Lap A Selector
                         dbc.Col(
                             [
-                                html.Label("Driver A Target Lap", className="small text-muted fw-bold mb-1"),
+                                html.Label("Driver A Target Lap", className="small text-light fw-bold mb-1"),
                                 dcc.Dropdown(
                                     id="lap-a-selector",
-                                    placeholder="Select Lap A...",
+                                    placeholder="Waiting for drivers...",
+                                    disabled=True,
                                     clearable=False,
                                     className="dash-bootstrap",
                                 ),
@@ -224,10 +232,11 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Lap B Selector
                         dbc.Col(
                             [
-                                html.Label("Driver B Target Lap", className="small text-muted fw-bold mb-1"),
+                                html.Label("Driver B Target Lap", className="small text-light fw-bold mb-1"),
                                 dcc.Dropdown(
                                     id="lap-b-selector",
-                                    placeholder="Select Lap B...",
+                                    placeholder="Waiting for drivers...",
+                                    disabled=True,
                                     clearable=False,
                                     className="dash-bootstrap",
                                 ),
@@ -238,11 +247,12 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Telemetry Action Button
                         dbc.Col(
                             [
-                                html.Label("Comparison Engine", className="small text-muted fw-bold mb-1"),
+                                html.Label("Comparison Engine", className="small text-light fw-bold mb-1"),
                                 dbc.Button(
                                     "Load & Compare Telemetry",
                                     id="btn-load-telemetry",
                                     color="primary",
+                                    disabled=True,
                                     className="w-100 fw-bold",
                                 ),
                             ],
@@ -252,10 +262,10 @@ def build_controls_card(years: List[int]) -> dbc.Card:
                         # Loading feedback spinner
                         dbc.Col(
                             [
-                                html.Label("Engine Status", className="small text-muted fw-bold mb-1"),
+                                html.Label("Engine Status", className="small text-light fw-bold mb-1"),
                                 html.Div(
                                     id="telemetry-status-message",
-                                    children="Ready. Select session and drivers.",
+                                    children="Loading circuits...",
                                     className="small text-info pt-2",
                                 ),
                             ],
@@ -291,14 +301,14 @@ def build_kpi_cards() -> dbc.Row:
                                 [
                                     dbc.Col(
                                         [
-                                            html.Div("Target Lap", className="text-muted small"),
+                                            html.Div("Target Lap", className="text-light small"),
                                             html.H6(id="kpi-lap-a-time", children="--", className="text-light"),
                                         ],
                                         width=6,
                                     ),
                                     dbc.Col(
                                         [
-                                            html.Div("Theoretical Best", className="text-muted small"),
+                                            html.Div("Theoretical Best", className="text-light small"),
                                             html.H6(id="kpi-ideal-a-time", children="--", className="text-warning"),
                                         ],
                                         width=6,
@@ -318,7 +328,7 @@ def build_kpi_cards() -> dbc.Row:
                 dbc.Card(
                     dbc.CardBody(
                         [
-                            html.Div("LAP DELTA (A - B)", className="text-muted small text-center fw-bold"),
+                            html.Div("LAP DELTA (A - B)", className="text-light small text-center fw-bold"),
                             html.H3(
                                 id="kpi-lap-delta",
                                 children="--",
@@ -327,7 +337,7 @@ def build_kpi_cards() -> dbc.Row:
                             html.Div(
                                 id="kpi-delta-subtext",
                                 children="Select drivers to compute delta",
-                                className="small text-muted text-center",
+                                className="small text-light text-center",
                             ),
                         ]
                     ),
@@ -353,14 +363,14 @@ def build_kpi_cards() -> dbc.Row:
                                 [
                                     dbc.Col(
                                         [
-                                            html.Div("Target Lap", className="text-muted small"),
+                                            html.Div("Target Lap", className="text-light small"),
                                             html.H6(id="kpi-lap-b-time", children="--", className="text-light"),
                                         ],
                                         width=6,
                                     ),
                                     dbc.Col(
                                         [
-                                            html.Div("Theoretical Best", className="text-muted small"),
+                                            html.Div("Theoretical Best", className="text-light small"),
                                             html.H6(id="kpi-ideal-b-time", children="--", className="text-warning"),
                                         ],
                                         width=6,
@@ -394,7 +404,7 @@ def build_telemetry_section() -> dbc.Row:
                                     html.Span("SPATIAL TELEMETRY (CUBIC SPLINE 5M GRID)", className="fw-bold text-white small"),
                                     html.Span(
                                         " • Hover over graph to inspect live track position",
-                                        className="text-muted small ms-2",
+                                        className="text-light small ms-2",
                                     ),
                                 ],
                                 className="d-flex align-items-center",
@@ -407,6 +417,7 @@ def build_telemetry_section() -> dbc.Row:
                                 color="#E10600",
                                 children=dcc.Graph(
                                     id="telemetry-graph",
+                                    figure=create_telemetry_figure(pd.DataFrame(), pd.DataFrame()),
                                     config={
                                         "responsive": True,
                                         "displaylogo": False,
@@ -445,6 +456,7 @@ def build_telemetry_section() -> dbc.Row:
                                     color="#E10600",
                                     children=dcc.Graph(
                                         id="track-map-graph",
+                                        figure=create_track_map_figure(pd.DataFrame()),
                                         config={"responsive": True, "displaylogo": False},
                                         style={"height": "480px"},
                                     ),
@@ -452,8 +464,12 @@ def build_telemetry_section() -> dbc.Row:
                                 html.Hr(className="my-2 border-secondary"),
                                 html.Div(
                                     [
-                                        html.Div("Micro-Sector Dominance Breakdown", className="text-muted small fw-bold mb-1"),
-                                        html.Div(id="micro-sector-summary-text", className="small text-light"),
+                                        html.Div("Micro-Sector Dominance Breakdown", className="text-light small fw-bold mb-1"),
+                                        html.Div(
+                                            id="micro-sector-summary-text",
+                                            children="Select session, drivers, and laps to analyze",
+                                            className="small text-light",
+                                        ),
                                     ]
                                 ),
                             ],
@@ -483,7 +499,7 @@ def build_corner_table_section() -> dbc.Row:
                                     html.Span("AUTOMATED CORNER BREAKDOWN", className="fw-bold text-white small"),
                                     html.Span(
                                         " • Braking Point, Apex Minimum Speed, Throttle Pick-Up & Trail-Braking",
-                                        className="text-muted small ms-2",
+                                        className="text-light small ms-2",
                                     ),
                                 ]
                             ),
@@ -518,7 +534,7 @@ def build_corner_table_section() -> dbc.Row:
                                 },
                                 style_cell={
                                     "backgroundColor": "#1b1b24",
-                                    "color": "#D0D0D0",
+                                    "color": "#F1F5F9",
                                     "fontSize": "11px",
                                     "textAlign": "center",
                                     "padding": "6px",
@@ -592,7 +608,7 @@ def build_strategy_and_degradation_section() -> dbc.Row:
                 dbc.Card(
                     [
                         dbc.CardHeader(
-                            html.Span("TIRE DEGRADATION MODEL (FUEL-CORRECTED)", className="fw-bold text-white small"),
+                            html.Span("TIRE DEGRADATION MODEL", className="fw-bold text-white small"),
                             className="bg-dark border-secondary py-2",
                         ),
                         dbc.CardBody(

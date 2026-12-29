@@ -39,7 +39,7 @@ def create_track_map_figure(
                     x=0.5,
                     y=0.5,
                     showarrow=False,
-                    font=dict(size=14, color="#888888"),
+                    font=dict(size=14, color="#E5E7EB"),
                 )
             ],
             xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
@@ -221,10 +221,10 @@ def create_track_map_figure(
         template="plotly_dark",
         paper_bgcolor="#15151e",
         plot_bgcolor="#1b1b24",
-        font=dict(family="Titillium Web, Roboto, Arial, sans-serif", color="#E0E0E0", size=11),
+        font=dict(family="Titillium Web, Roboto, Arial, sans-serif", color="#F1F5F9", size=11),
         title=dict(
             text="2D Circuit Map: Micro-Sector Dominance & Real-Time Cursor",
-            font=dict(size=13, color="#AAAAAA"),
+            font=dict(size=13, color="#E5E7EB"),
             x=0.03,
             y=0.98,
         ),

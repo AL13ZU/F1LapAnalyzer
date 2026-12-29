@@ -3,7 +3,7 @@ Selective telemetry fetcher for car_data and location streams.
 Merges telemetry and 2D spatial coordinates in-RAM using as-of timestamp alignment.
 """
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Dict, Optional, Tuple
 import pandas as pd
 import numpy as np
@@ -32,11 +32,16 @@ class TelemetryFetcher:
         of speed over time.
         """
         date_start_str = lap_dict.get("date_start")
-        if not date_start_str:
+        if date_start_str is None or pd.isna(date_start_str):
             return pd.DataFrame()
 
         try:
-            t_start = datetime.fromisoformat(date_start_str)
+            if isinstance(date_start_str, str):
+                t_start = pd.to_datetime(date_start_str, format="ISO8601", utc=True)
+            else:
+                t_start = pd.to_datetime(date_start_str, utc=True)
+            if pd.isna(t_start):
+                return pd.DataFrame()
         except Exception:
             return pd.DataFrame()
 
@@ -44,16 +49,19 @@ class TelemetryFetcher:
         lap_dur = lap_dict.get("lap_duration")
         if lap_dur is not None and not pd.isna(lap_dur) and float(lap_dur) > 0:
             t_end = t_start + timedelta(seconds=float(lap_dur) + 0.5)
-        elif next_lap_dict and next_lap_dict.get("date_start"):
+        elif next_lap_dict and next_lap_dict.get("date_start") is not None and not pd.isna(next_lap_dict.get("date_start")):
             try:
-                t_end = datetime.fromisoformat(next_lap_dict["date_start"])
+                nxt = next_lap_dict["date_start"]
+                t_end = pd.to_datetime(nxt, format="ISO8601", utc=True) if isinstance(nxt, str) else pd.to_datetime(nxt, utc=True)
+                if pd.isna(t_end):
+                    t_end = t_start + timedelta(seconds=120)
             except Exception:
                 t_end = t_start + timedelta(seconds=120)
         else:
             t_end = t_start + timedelta(seconds=120)
 
-        t_start_iso = t_start.isoformat()
-        t_end_iso = t_end.isoformat()
+        t_start_iso = t_start.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        t_end_iso = t_end.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
         # 1. Fetch car_data
         car_params = {
@@ -78,12 +86,12 @@ class TelemetryFetcher:
         loc_raw = self.client.get("location", params=loc_params)
         df_loc = pd.DataFrame(loc_raw) if loc_raw else pd.DataFrame()
 
-        # Convert date to datetime and sort
-        df_car["date"] = pd.to_datetime(df_car["date"], errors="coerce")
+        # Convert date to UTC datetime and sort consistently for merge_asof
+        df_car["date"] = pd.to_datetime(df_car["date"], format="ISO8601", utc=True, errors="coerce")
         df_car = df_car.dropna(subset=["date"]).sort_values("date").reset_index(drop=True)
 
         if not df_loc.empty:
-            df_loc["date"] = pd.to_datetime(df_loc["date"], errors="coerce")
+            df_loc["date"] = pd.to_datetime(df_loc["date"], format="ISO8601", utc=True, errors="coerce")
             df_loc = df_loc.dropna(subset=["date"]).sort_values("date").reset_index(drop=True)
 
             # Keep essential location columns

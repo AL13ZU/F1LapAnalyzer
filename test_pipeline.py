@@ -115,7 +115,10 @@ def test_tire_degradation():
     })
     processed, fits = model.fit_degradation(laps_data)
     assert "MEDIUM" in fits, "MEDIUM fit should be present"
+    assert "fuel_correction_s" not in processed.columns, "fuel_correction_s should be removed"
+    assert "lap_duration_fuel_corrected" not in processed.columns, "lap_duration_fuel_corrected should be removed"
     slope = fits["MEDIUM"]["slope_sec_lap"]
+    assert abs(slope - 0.08) < 0.02, f"Expected raw slope near +0.08 s/lap, got {slope:+.4f}"
     print(f"  Tire degradation model passed! Medium slope: {slope:+.4f} s/lap, R2: {fits['MEDIUM']['r_squared']}")
 
 

@@ -54,7 +54,7 @@ def create_telemetry_figure(
                     x=0.5,
                     y=0.5,
                     showarrow=False,
-                    font=dict(size=16, color="#888888"),
+                    font=dict(size=16, color="#E5E7EB"),
                 )
             ],
         )
@@ -227,7 +227,7 @@ def create_telemetry_figure(
                     line_color="rgba(255, 255, 255, 0.2)",
                     annotation_text=str(t_name),
                     annotation_position="top",
-                    annotation_font=dict(size=9, color="#AAAAAA"),
+                    annotation_font=dict(size=9, color="#E5E7EB"),
                     row=1,
                     col=1,
                 )
@@ -237,7 +237,7 @@ def create_telemetry_figure(
         template="plotly_dark",
         paper_bgcolor="#15151e",
         plot_bgcolor="#1b1b24",
-        font=dict(family="Titillium Web, Roboto, Arial, sans-serif", color="#E0E0E0", size=11),
+        font=dict(family="Titillium Web, Roboto, Arial, sans-serif", color="#F1F5F9", size=11),
         hovermode="x unified",
         margin=dict(l=55, r=25, t=35, b=40),
         legend=dict(

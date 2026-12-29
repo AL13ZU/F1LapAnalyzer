@@ -71,21 +71,191 @@ initial_years = meta_fetcher.get_years()
 app.layout = build_dashboard_layout(initial_years)
 
 
+def _build_corner_columns(df: pd.DataFrame) -> List[Dict[str, str]]:
+    """Builds Dash DataTable column specs matching corner_analysis output columns."""
+    if df.empty:
+        return [
+            {"name": "Turn", "id": "Turn"},
+            {"name": "Dist (m)", "id": "Distance (m)"},
+            {"name": "A Brake (m)", "id": "A Brake (m)"},
+            {"name": "B Brake (m)", "id": "B Brake (m)"},
+            {"name": "Brake Δ (m)", "id": "Brake Delta (m)"},
+            {"name": "A Apex (km/h)", "id": "A Apex (km/h)"},
+            {"name": "B Apex (km/h)", "id": "B Apex (km/h)"},
+            {"name": "Apex Δ (km/h)", "id": "Apex Delta (km/h)"},
+            {"name": "A Throttle (m)", "id": "A Throttle (m)"},
+            {"name": "B Throttle (m)", "id": "B Throttle (m)"},
+            {"name": "A Trail (m)", "id": "A Trail (m)"},
+            {"name": "B Trail (m)", "id": "B Trail (m)"},
+        ]
+    return [{"name": col.replace("Delta", "Δ"), "id": col} for col in df.columns]
+
+
+# =====================================================================
+# CLIENTSIDE CALLBACK 0: Instant Cascading Disable & Clear on Selection Change
+# Prevents selecting stale downstream options while upstream data is loading.
+# =====================================================================
+app.clientside_callback(
+    """
+    function(yearVal, circuitVal, sessionVal, purgeClicks, driverAVal, driverBVal) {
+        var nu = window.dash_clientside.no_update;
+        var out = new Array(38).fill(nu);
+        var ctx = window.dash_clientside.callback_context;
+        if (!ctx || !ctx.triggered || ctx.triggered.length === 0) {
+            return out;
+        }
+        var trig = ctx.triggered[0].prop_id.split(".")[0];
+
+        function clearDropdown(baseIdx, placeholder) {
+            out[baseIdx] = [];
+            out[baseIdx + 1] = null;
+            out[baseIdx + 2] = true;
+            out[baseIdx + 3] = placeholder;
+        }
+
+        function makeEmptyFig(msg) {
+            return {
+                data: [],
+                layout: {
+                    template: "plotly_dark",
+                    paper_bgcolor: "#15151e",
+                    plot_bgcolor: "#1b1b24",
+                    annotations: [{
+                        text: msg,
+                        xref: "paper",
+                        yref: "paper",
+                        x: 0.5,
+                        y: 0.5,
+                        showarrow: false,
+                        font: { size: 14, color: "#E5E7EB" }
+                    }],
+                    xaxis: { visible: false },
+                    yaxis: { visible: false }
+                }
+            };
+        }
+
+        function clearResults(msg) {
+            out[24] = true;
+            out[25] = msg;
+            out[26] = makeEmptyFig(msg);
+            out[27] = makeEmptyFig(msg);
+            out[28] = [];
+            out[29] = msg;
+            out[30] = "--";
+            out[31] = "--";
+            out[32] = "--";
+            out[33] = msg;
+            out[34] = makeEmptyFig(msg);
+            out[35] = makeEmptyFig(msg);
+            out[36] = "--";
+            out[37] = "--";
+        }
+
+        if (trig === "year-selector") {
+            clearDropdown(0, "Loading circuits...");
+            clearDropdown(4, "Waiting for circuit...");
+            clearDropdown(8, "Waiting for session...");
+            clearDropdown(12, "Waiting for session...");
+            clearDropdown(16, "Waiting for drivers...");
+            clearDropdown(20, "Waiting for drivers...");
+            clearResults("Loading circuits...");
+        } else if (trig === "circuit-selector") {
+            if (!circuitVal) { return out; }
+            clearDropdown(4, "Loading sessions...");
+            clearDropdown(8, "Waiting for session...");
+            clearDropdown(12, "Waiting for session...");
+            clearDropdown(16, "Waiting for drivers...");
+            clearDropdown(20, "Waiting for drivers...");
+            clearResults("Loading sessions...");
+        } else if (trig === "session-selector" || trig === "btn-purge-ram") {
+            if (trig === "btn-purge-ram" && !sessionVal) {
+                out[25] = "RAM purged. Select a session.";
+                return out;
+            }
+            if (trig === "session-selector" && !sessionVal) { return out; }
+            clearDropdown(8, "Loading drivers...");
+            clearDropdown(12, "Loading drivers...");
+            clearDropdown(16, "Waiting for drivers...");
+            clearDropdown(20, "Waiting for drivers...");
+            clearResults(trig === "btn-purge-ram" ? "Purging RAM and reloading drivers..." : "Loading drivers...");
+        } else if (trig === "driver-a-selector" || trig === "driver-b-selector") {
+            if (!driverAVal) { return out; }
+            clearDropdown(16, "Loading laps...");
+            clearDropdown(20, "Loading laps...");
+            clearResults("Loading laps for selected drivers...");
+        }
+
+        return out;
+    }
+    """,
+    Output("circuit-selector", "options", allow_duplicate=True),
+    Output("circuit-selector", "value", allow_duplicate=True),
+    Output("circuit-selector", "disabled", allow_duplicate=True),
+    Output("circuit-selector", "placeholder", allow_duplicate=True),
+    Output("session-selector", "options", allow_duplicate=True),
+    Output("session-selector", "value", allow_duplicate=True),
+    Output("session-selector", "disabled", allow_duplicate=True),
+    Output("session-selector", "placeholder", allow_duplicate=True),
+    Output("driver-a-selector", "options", allow_duplicate=True),
+    Output("driver-a-selector", "value", allow_duplicate=True),
+    Output("driver-a-selector", "disabled", allow_duplicate=True),
+    Output("driver-a-selector", "placeholder", allow_duplicate=True),
+    Output("driver-b-selector", "options", allow_duplicate=True),
+    Output("driver-b-selector", "value", allow_duplicate=True),
+    Output("driver-b-selector", "disabled", allow_duplicate=True),
+    Output("driver-b-selector", "placeholder", allow_duplicate=True),
+    Output("lap-a-selector", "options", allow_duplicate=True),
+    Output("lap-a-selector", "value", allow_duplicate=True),
+    Output("lap-a-selector", "disabled", allow_duplicate=True),
+    Output("lap-a-selector", "placeholder", allow_duplicate=True),
+    Output("lap-b-selector", "options", allow_duplicate=True),
+    Output("lap-b-selector", "value", allow_duplicate=True),
+    Output("lap-b-selector", "disabled", allow_duplicate=True),
+    Output("lap-b-selector", "placeholder", allow_duplicate=True),
+    Output("btn-load-telemetry", "disabled", allow_duplicate=True),
+    Output("telemetry-status-message", "children", allow_duplicate=True),
+    Output("telemetry-graph", "figure", allow_duplicate=True),
+    Output("track-map-graph", "figure", allow_duplicate=True),
+    Output("corner-analysis-table", "data", allow_duplicate=True),
+    Output("micro-sector-summary-text", "children", allow_duplicate=True),
+    Output("kpi-lap-a-time", "children", allow_duplicate=True),
+    Output("kpi-lap-b-time", "children", allow_duplicate=True),
+    Output("kpi-lap-delta", "children", allow_duplicate=True),
+    Output("kpi-delta-subtext", "children", allow_duplicate=True),
+    Output("lap-timeline-graph", "figure", allow_duplicate=True),
+    Output("tire-degradation-graph", "figure", allow_duplicate=True),
+    Output("kpi-ideal-a-time", "children", allow_duplicate=True),
+    Output("kpi-ideal-b-time", "children", allow_duplicate=True),
+    Input("year-selector", "value"),
+    Input("circuit-selector", "value"),
+    Input("session-selector", "value"),
+    Input("btn-purge-ram", "n_clicks"),
+    Input("driver-a-selector", "value"),
+    Input("driver-b-selector", "value"),
+    prevent_initial_call=True,
+)
+
+
 # =====================================================================
 # CALLBACK 1: Year selection -> Load Circuits
 # =====================================================================
 @app.callback(
-    Output("circuit-selector", "options"),
-    Output("circuit-selector", "value"),
+    Output("circuit-selector", "options", allow_duplicate=True),
+    Output("circuit-selector", "value", allow_duplicate=True),
+    Output("circuit-selector", "disabled", allow_duplicate=True),
+    Output("circuit-selector", "placeholder", allow_duplicate=True),
+    Output("telemetry-status-message", "children", allow_duplicate=True),
     Input("year-selector", "value"),
+    prevent_initial_call="initial_duplicate",
 )
 def update_circuits(selected_year: int):
     if not selected_year:
-        return [], None
+        return [], None, True, "Select season first...", "Select a season to load circuits."
 
     df_sessions = meta_fetcher.get_sessions(selected_year)
     if df_sessions.empty:
-        return [], None
+        return [], None, True, "No circuits found", "No circuits returned by OpenF1 for this season."
 
     # Group by meeting/circuit
     circuits = df_sessions.drop_duplicates(subset=["circuit_short_name"]).sort_values("date_start")
@@ -97,25 +267,29 @@ def update_circuits(selected_year: int):
         options.append({"label": label, "value": c_name})
 
     default_val = options[0]["value"] if options else None
-    return options, default_val
+    return options, default_val, not bool(options), "Select Circuit...", "Loading sessions..."
 
 
 # =====================================================================
 # CALLBACK 2: Circuit selection -> Load Sessions
 # =====================================================================
 @app.callback(
-    Output("session-selector", "options"),
-    Output("session-selector", "value"),
+    Output("session-selector", "options", allow_duplicate=True),
+    Output("session-selector", "value", allow_duplicate=True),
+    Output("session-selector", "disabled", allow_duplicate=True),
+    Output("session-selector", "placeholder", allow_duplicate=True),
+    Output("telemetry-status-message", "children", allow_duplicate=True),
     Input("circuit-selector", "value"),
     State("year-selector", "value"),
+    prevent_initial_call="initial_duplicate",
 )
 def update_sessions(selected_circuit: str, selected_year: int):
     if not selected_circuit or not selected_year:
-        return [], None
+        return [], None, True, "Waiting for circuit...", no_update
 
     df_sessions = meta_fetcher.get_sessions(selected_year)
     if df_sessions.empty:
-        return [], None
+        return [], None, True, "No sessions found", "No sessions available for this circuit."
 
     circuit_sessions = df_sessions[df_sessions["circuit_short_name"] == selected_circuit].sort_values("date_start")
     options = []
@@ -131,21 +305,30 @@ def update_sessions(selected_circuit: str, selected_year: int):
     if not default_session_key and options:
         default_session_key = options[-1]["value"]
 
-    return options, default_session_key
+    if not options:
+        return [], None, True, "No sessions found", "No sessions available for this circuit."
+
+    return options, default_session_key, False, "Select Session...", "Loading drivers..."
 
 
 # =====================================================================
 # CALLBACK 3: Session selection -> Purge old data, Load Drivers
 # =====================================================================
 @app.callback(
-    Output("driver-a-selector", "options"),
-    Output("driver-a-selector", "value"),
-    Output("driver-b-selector", "options"),
-    Output("driver-b-selector", "value"),
+    Output("driver-a-selector", "options", allow_duplicate=True),
+    Output("driver-a-selector", "value", allow_duplicate=True),
+    Output("driver-a-selector", "disabled", allow_duplicate=True),
+    Output("driver-a-selector", "placeholder", allow_duplicate=True),
+    Output("driver-b-selector", "options", allow_duplicate=True),
+    Output("driver-b-selector", "value", allow_duplicate=True),
+    Output("driver-b-selector", "disabled", allow_duplicate=True),
+    Output("driver-b-selector", "placeholder", allow_duplicate=True),
     Output("store-session-key", "data"),
     Output("ram-usage-badge", "children"),
+    Output("telemetry-status-message", "children", allow_duplicate=True),
     Input("session-selector", "value"),
     Input("btn-purge-ram", "n_clicks"),
+    prevent_initial_call="initial_duplicate",
 )
 def handle_session_change(selected_session_key: Optional[int], n_purge: Optional[int]):
     # Explicit RAM purge when changing session or clicking Purge
@@ -155,11 +338,19 @@ def handle_session_change(selected_session_key: Optional[int], n_purge: Optional
     ram_text = f"RAM: {ram_mb:.1f} MB (Purged {collected} refs)"
 
     if not selected_session_key:
-        return [], None, [], None, None, ram_text
+        return (
+            [], None, True, "Waiting for session...",
+            [], None, True, "Waiting for session...",
+            None, ram_text, no_update,
+        )
 
     df_drivers = meta_fetcher.get_drivers(selected_session_key)
     if df_drivers.empty:
-        return [], None, [], None, selected_session_key, ram_text
+        return (
+            [], None, True, "No drivers found",
+            [], None, True, "No drivers found",
+            selected_session_key, ram_text, "No drivers returned by OpenF1 for this session.",
+        )
 
     # Cache drivers in RAM storage
     SESSION_RAM_STORAGE["drivers"] = df_drivers
@@ -175,30 +366,42 @@ def handle_session_change(selected_session_key: Optional[int], n_purge: Optional
     val_a = driver_options[0]["value"] if len(driver_options) > 0 else None
     val_b = driver_options[1]["value"] if len(driver_options) > 1 else val_a
 
-    return driver_options, val_a, driver_options, val_b, selected_session_key, f"RAM: {get_process_memory_mb():.1f} MB"
+    return (
+        driver_options, val_a, False, "Driver A...",
+        driver_options, val_b, False, "Driver B...",
+        selected_session_key, f"RAM: {get_process_memory_mb():.1f} MB",
+        "Loading laps for selected drivers...",
+    )
 
 
 # =====================================================================
 # CALLBACK 4: Driver selection -> Load Laps & Populate Lap Selectors
 # =====================================================================
 @app.callback(
-    Output("lap-a-selector", "options"),
-    Output("lap-a-selector", "value"),
-    Output("lap-b-selector", "options"),
-    Output("lap-b-selector", "value"),
+    Output("lap-a-selector", "options", allow_duplicate=True),
+    Output("lap-a-selector", "value", allow_duplicate=True),
+    Output("lap-a-selector", "disabled", allow_duplicate=True),
+    Output("lap-a-selector", "placeholder", allow_duplicate=True),
+    Output("lap-b-selector", "options", allow_duplicate=True),
+    Output("lap-b-selector", "value", allow_duplicate=True),
+    Output("lap-b-selector", "disabled", allow_duplicate=True),
+    Output("lap-b-selector", "placeholder", allow_duplicate=True),
+    Output("btn-load-telemetry", "disabled", allow_duplicate=True),
+    Output("telemetry-status-message", "children", allow_duplicate=True),
     Output("driver-a-dot", "style"),
     Output("driver-b-dot", "style"),
     Output("kpi-driver-a-name", "children"),
     Output("kpi-driver-b-name", "children"),
     Output("store-driver-a-meta", "data"),
     Output("store-driver-b-meta", "data"),
-    Output("lap-timeline-graph", "figure"),
-    Output("tire-degradation-graph", "figure"),
-    Output("kpi-ideal-a-time", "children"),
-    Output("kpi-ideal-b-time", "children"),
+    Output("lap-timeline-graph", "figure", allow_duplicate=True),
+    Output("tire-degradation-graph", "figure", allow_duplicate=True),
+    Output("kpi-ideal-a-time", "children", allow_duplicate=True),
+    Output("kpi-ideal-b-time", "children", allow_duplicate=True),
     Input("driver-a-selector", "value"),
     Input("driver-b-selector", "value"),
     State("store-session-key", "data"),
+    prevent_initial_call="initial_duplicate",
 )
 def handle_driver_change(driver_a_num: Optional[int], driver_b_num: Optional[int], session_key: Optional[int]):
     empty_fig = create_lap_timeline_figure(None)
@@ -206,14 +409,20 @@ def handle_driver_change(driver_a_num: Optional[int], driver_b_num: Optional[int
 
     if not session_key or not driver_a_num:
         return (
-            [], None, [], None,
+            [], None, True, "Waiting for drivers...",
+            [], None, True, "Waiting for drivers...",
+            True, no_update,
             {"color": "#3671C6"}, {"color": "#6CD3BF"},
             "--", "--", {}, {},
             empty_fig, empty_deg_fig, "--", "--"
         )
 
-    # Clean old telemetry from memory
-    for k in ["telemetry_a", "telemetry_b", "resampled_a", "resampled_b"]:
+    # Clean old telemetry and previous drivers' laps from memory
+    stale_keys = [
+        k for k in list(SESSION_RAM_STORAGE.keys())
+        if k in ("telemetry_a", "telemetry_b", "resampled_a", "resampled_b") or k.startswith("laps_")
+    ]
+    for k in stale_keys:
         SESSION_RAM_STORAGE.pop(k, None)
     gc.collect()
 
@@ -303,9 +512,21 @@ def handle_driver_change(driver_a_num: Optional[int], driver_b_num: Optional[int
     meta_a = {"code": code_a, "color": color_a, "number": driver_a_num}
     meta_b = {"code": code_b, "color": color_b, "number": driver_b_num}
 
+    lap_a_disabled = not bool(opts_a)
+    lap_a_ph = "Select Lap A..." if opts_a else "No laps available"
+    lap_b_disabled = not bool(opts_b)
+    lap_b_ph = "Select Lap B..." if opts_b else ("No laps available" if driver_b_num else "Select Driver B...")
+    btn_disabled = best_a is None
+    status_msg = (
+        "Laps loaded. Select target laps and click Load & Compare Telemetry."
+        if opts_a
+        else "No laps returned by OpenF1 for Driver A."
+    )
+
     return (
-        opts_a, best_a,
-        opts_b, best_b,
+        opts_a, best_a, lap_a_disabled, lap_a_ph,
+        opts_b, best_b, lap_b_disabled, lap_b_ph,
+        btn_disabled, status_msg,
         {"color": color_a}, {"color": color_b},
         f"{code_a} #{driver_a_num}", f"{code_b} #{driver_b_num}",
         meta_a, meta_b,
@@ -318,21 +539,27 @@ def handle_driver_change(driver_a_num: Optional[int], driver_b_num: Optional[int
 # CALLBACK 5: Load & Compare Telemetry
 # =====================================================================
 @app.callback(
-    Output("telemetry-graph", "figure"),
-    Output("track-map-graph", "figure"),
-    Output("corner-analysis-table", "data"),
-    Output("micro-sector-summary-text", "children"),
-    Output("kpi-lap-a-time", "children"),
-    Output("kpi-lap-b-time", "children"),
-    Output("kpi-lap-delta", "children"),
-    Output("kpi-delta-subtext", "children"),
-    Output("telemetry-status-message", "children"),
+    Output("telemetry-graph", "figure", allow_duplicate=True),
+    Output("track-map-graph", "figure", allow_duplicate=True),
+    Output("corner-analysis-table", "data", allow_duplicate=True),
+    Output("corner-analysis-table", "columns"),
+    Output("micro-sector-summary-text", "children", allow_duplicate=True),
+    Output("kpi-lap-a-time", "children", allow_duplicate=True),
+    Output("kpi-lap-b-time", "children", allow_duplicate=True),
+    Output("kpi-lap-delta", "children", allow_duplicate=True),
+    Output("kpi-delta-subtext", "children", allow_duplicate=True),
+    Output("telemetry-status-message", "children", allow_duplicate=True),
     Input("btn-load-telemetry", "n_clicks"),
     State("lap-a-selector", "value"),
     State("lap-b-selector", "value"),
     State("store-session-key", "data"),
     State("store-driver-a-meta", "data"),
     State("store-driver-b-meta", "data"),
+    running=[
+        (Output("btn-load-telemetry", "disabled"), True, False),
+        (Output("btn-load-telemetry", "children"), "Loading Telemetry...", "Load & Compare Telemetry"),
+    ],
+    prevent_initial_call=True,
 )
 def load_and_compare_telemetry(
     n_clicks: Optional[int],
@@ -344,10 +571,11 @@ def load_and_compare_telemetry(
 ):
     empty_telem = create_telemetry_figure(pd.DataFrame(), pd.DataFrame())
     empty_map = create_track_map_figure(pd.DataFrame())
+    default_cols = _build_corner_columns(pd.DataFrame())
 
     if not session_key or not meta_a or not lap_a_num:
         return (
-            empty_telem, empty_map, [], "Select session and laps to analyze",
+            empty_telem, empty_map, [], default_cols, "Select session and laps to analyze",
             "--", "--", "--", "No data", "Ready"
         )
 
@@ -358,6 +586,10 @@ def load_and_compare_telemetry(
     code_b = meta_b.get("code", "B") if meta_b else "B"
     color_b = meta_b.get("color", "#6CD3BF") if meta_b else "#6CD3BF"
 
+    # Disambiguate column labels when comparing two laps from the same driver
+    label_a = f"{code_a} (A)" if code_a == code_b else code_a
+    label_b = f"{code_b} (B)" if code_a == code_b else code_b
+
     # Retrieve lap metadata dicts
     df_laps_a = SESSION_RAM_STORAGE.get(f"laps_{driver_a_num}", pd.DataFrame())
     df_laps_b = SESSION_RAM_STORAGE.get(f"laps_{driver_b_num}", pd.DataFrame()) if driver_b_num else pd.DataFrame()
@@ -367,69 +599,87 @@ def load_and_compare_telemetry(
 
     if row_lap_a.empty:
         return (
-            empty_telem, empty_map, [], "Lap data missing for Driver A",
+            empty_telem, empty_map, [], default_cols, "Lap data missing for Driver A",
             "--", "--", "--", "Missing lap", "Error"
         )
 
     lap_dict_a = row_lap_a.iloc[0].to_dict()
     lap_dur_a = float(lap_dict_a.get("lap_duration", 0.0)) if pd.notna(lap_dict_a.get("lap_duration")) else 0.0
 
-    # Fetch selective telemetry for Driver A
-    df_telem_a = telemetry_fetcher.get_lap_telemetry(session_key, driver_a_num, lap_dict_a)
+    try:
+        # Fetch selective telemetry for Driver A
+        df_telem_a = telemetry_fetcher.get_lap_telemetry(session_key, driver_a_num, lap_dict_a)
 
-    # Fetch selective telemetry for Driver B
-    df_telem_b = pd.DataFrame()
-    lap_dur_b = 0.0
-    if driver_b_num and not row_lap_b.empty:
-        lap_dict_b = row_lap_b.iloc[0].to_dict()
-        lap_dur_b = float(lap_dict_b.get("lap_duration", 0.0)) if pd.notna(lap_dict_b.get("lap_duration")) else 0.0
-        df_telem_b = telemetry_fetcher.get_lap_telemetry(session_key, driver_b_num, lap_dict_b)
+        # Fetch selective telemetry for Driver B
+        df_telem_b = pd.DataFrame()
+        lap_dur_b = 0.0
+        if driver_b_num and not row_lap_b.empty:
+            lap_dict_b = row_lap_b.iloc[0].to_dict()
+            lap_dur_b = float(lap_dict_b.get("lap_duration", 0.0)) if pd.notna(lap_dict_b.get("lap_duration")) else 0.0
+            df_telem_b = telemetry_fetcher.get_lap_telemetry(session_key, driver_b_num, lap_dict_b)
 
-    if df_telem_a.empty:
+        if df_telem_a.empty:
+            return (
+                empty_telem, empty_map, [], default_cols, "OpenF1 returned empty telemetry stream for Driver A",
+                f"{lap_dur_a:.3f}s" if lap_dur_a > 0 else "--", "--", "--", "No car_data",
+                "Failed to load telemetry from OpenF1 (no data or rate limit)"
+            )
+
+        # Spatial Resampling onto uniform 5m distance grid
+        if not df_telem_b.empty:
+            res_a, res_b = resampler.align_pair(df_telem_a, df_telem_b)
+        else:
+            res_a = resampler.resample_lap(df_telem_a)
+            res_b = pd.DataFrame()
+
+        if res_a.empty:
+            return (
+                empty_telem, empty_map, [], default_cols, "Insufficient telemetry points for spatial resampling",
+                f"{lap_dur_a:.3f}s" if lap_dur_a > 0 else "--", "--", "--", "Too few samples",
+                "Failed to resample telemetry"
+            )
+
+        # Corner Breakdown detection
+        corner_comp_df = corner_engine.compare_corners(res_a, res_b, driver_a_code=label_a, driver_b_code=label_b)
+
+        # Micro-Sector Timing and Dominance Engine
+        if not res_b.empty:
+            micro_summary, tagged_a, tagged_b = micro_engine.compute_micro_sectors(
+                res_a, res_b, driver_a_code=label_a, driver_b_code=label_b
+            )
+            if not micro_summary.empty and "winner" in micro_summary.columns:
+                a_wins = len(micro_summary[micro_summary["winner"] == label_a])
+                b_wins = len(micro_summary[micro_summary["winner"] == label_b])
+                ties = len(micro_summary[micro_summary["winner"] == "TIE"])
+                dom_text = f"{label_a}: {a_wins} sectors | {label_b}: {b_wins} sectors | Tied: {ties}"
+            else:
+                dom_text = "Micro-sector comparison unavailable"
+        else:
+            tagged_a = res_a
+            dom_text = "Single driver comparison"
+
+        # Telemetry Figure
+        telem_fig = create_telemetry_figure(
+            res_a, res_b,
+            driver_a_code=label_a, driver_b_code=label_b,
+            color_a=color_a, color_b=color_b,
+            corner_summary_df=corner_comp_df
+        )
+
+        # Track Map Figure
+        map_fig = create_track_map_figure(
+            tagged_a,
+            driver_a_code=label_a, driver_b_code=label_b,
+            color_a=color_a, color_b=color_b,
+            corner_summary_df=corner_comp_df
+        )
+    except Exception as exc:
+        logger.exception("Telemetry processing failed for session=%s, lap_a=%s, lap_b=%s", session_key, lap_a_num, lap_b_num)
         return (
-            empty_telem, empty_map, [], "OpenF1 returned empty telemetry stream for Driver A",
-            f"{lap_dur_a:.3f}s", "--", "--", "No car_data", "Failed to load telemetry"
+            empty_telem, empty_map, [], default_cols, f"Telemetry error: {exc}",
+            f"{lap_dur_a:.3f}s" if lap_dur_a > 0 else "--", "--", "--", "Processing error",
+            f"Failed to load telemetry: {exc}"
         )
-
-    # Spatial Resampling onto uniform 5m distance grid
-    if not df_telem_b.empty:
-        res_a, res_b = resampler.align_pair(df_telem_a, df_telem_b)
-    else:
-        res_a = resampler.resample_lap(df_telem_a)
-        res_b = pd.DataFrame()
-
-    # Corner Breakdown detection
-    corner_comp_df = corner_engine.compare_corners(res_a, res_b, driver_a_code=code_a, driver_b_code=code_b)
-
-    # Micro-Sector Timing and Dominance Engine
-    if not res_b.empty:
-        micro_summary, tagged_a, tagged_b = micro_engine.compute_micro_sectors(
-            res_a, res_b, driver_a_code=code_a, driver_b_code=code_b
-        )
-        # Count dominance
-        a_wins = len(micro_summary[micro_summary["winner"] == code_a])
-        b_wins = len(micro_summary[micro_summary["winner"] == code_b])
-        ties = len(micro_summary[micro_summary["winner"] == "TIE"])
-        dom_text = f"{code_a}: {a_wins} sectors | {code_b}: {b_wins} sectors | Tied: {ties}"
-    else:
-        tagged_a = res_a
-        dom_text = "Single driver comparison"
-
-    # Telemetry Figure
-    telem_fig = create_telemetry_figure(
-        res_a, res_b,
-        driver_a_code=code_a, driver_b_code=code_b,
-        color_a=color_a, color_b=color_b,
-        corner_summary_df=corner_comp_df
-    )
-
-    # Track Map Figure
-    map_fig = create_track_map_figure(
-        tagged_a,
-        driver_a_code=code_a, driver_b_code=code_b,
-        color_a=color_a, color_b=color_b,
-        corner_summary_df=corner_comp_df
-    )
 
     # Delta KPIs
     lap_a_str = f"{lap_dur_a:.3f} s" if lap_dur_a > 0 else "--"
@@ -438,20 +688,21 @@ def load_and_compare_telemetry(
         delta_val = lap_dur_a - lap_dur_b
         delta_str = f"{delta_val:+.3f} s"
         if delta_val < 0:
-            subtext = f"{code_a} is {-delta_val:.3f}s faster"
+            subtext = f"{label_a} is {-delta_val:.3f}s faster"
         elif delta_val > 0:
-            subtext = f"{code_b} is {delta_val:.3f}s faster"
+            subtext = f"{label_b} is {delta_val:.3f}s faster"
         else:
             subtext = "Identical lap time"
     else:
         delta_str = "--"
         subtext = "Comparison unavailable"
 
+    corner_cols = _build_corner_columns(corner_comp_df)
     corner_records = corner_comp_df.to_dict(orient="records") if not corner_comp_df.empty else []
     status_msg = f"Telemetry loaded successfully: {len(res_a)} spatial points (5m grid)"
 
     return (
-        telem_fig, map_fig, corner_records, dom_text,
+        telem_fig, map_fig, corner_records, corner_cols, dom_text,
         lap_a_str, lap_b_str, delta_str, subtext, status_msg
     )
 
