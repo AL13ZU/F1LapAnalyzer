@@ -43,7 +43,7 @@ class CornerAnalyzer:
         dist = df["distance"].values
 
         # Estimate step distance
-        step = np.median(np.diff(dist)) if len(dist) > 1 else 5.0
+        step = np.median(np.diff(dist)) if len(dist) > 1 else 1.0
         min_samples = max(int(self.min_corner_distance_m / max(step, 1.0)), 5)
 
         # Invert speed to find valleys as peaks
@@ -69,7 +69,7 @@ class CornerAnalyzer:
         v_apex = float(speed[apex_idx])
 
         # Step size
-        step = float(dist[1] - dist[0]) if len(dist) > 1 else 5.0
+        step = float(dist[1] - dist[0]) if len(dist) > 1 else 1.0
         lookback_samples = int(350.0 / max(step, 1.0))
         lookforward_samples = int(250.0 / max(step, 1.0))
 
@@ -152,11 +152,12 @@ class CornerAnalyzer:
             b_metrics = None
             if not df_b.empty and "distance" in df_b.columns:
                 b_dist = df_b["distance"].values
-                closest_idx = int(np.argmin(np.abs(b_dist - d_target)))
-                # Local minimum in B within +/- 40m
-                w_start = max(0, closest_idx - 8)
-                w_end = min(len(b_dist), closest_idx + 9)
-                b_apex_idx = w_start + int(np.argmin(df_b["speed"].values[w_start:w_end]))
+                # Local minimum in B within +/- 40m (independent of grid spacing)
+                b_window = np.flatnonzero(np.abs(b_dist - d_target) <= 40.0)
+                if b_window.size > 0:
+                    b_apex_idx = int(b_window[np.argmin(df_b["speed"].values[b_window])])
+                else:
+                    b_apex_idx = int(np.argmin(np.abs(b_dist - d_target)))
                 b_metrics = self.analyze_driver_corner(df_b, b_apex_idx)
 
             row = {

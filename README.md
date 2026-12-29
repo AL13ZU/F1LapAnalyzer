@@ -20,7 +20,7 @@ f1_telemetry_dashboard/
 │
 ├── calculations/              # Processing, math, & domain logic
 │   ├── __init__.py
-│   ├── spatial_resampler.py   # Cubic spline fitting & uniform 5m distance grid interpolation
+│   ├── spatial_resampler.py   # Cubic spline fitting & uniform 1m distance grid interpolation
 │   ├── micro_sector_engine.py # Mini-sector timing deltas, speed deficits & dominance mapping
 │   ├── tire_degradation.py    # Clean pace filtering & compound regression slopes
 │   ├── corner_analysis.py     # Automated braking, apex min speed, throttle pick-up detection
@@ -60,7 +60,7 @@ f1_telemetry_dashboard/
 ### 3. Spatial Distance Resampling (`calculations/spatial_resampler.py`)
 - Telemetry streams recorded at ~3.7 Hz have differing vehicle speeds and time timestamps.
 - Telemetry channels (`speed`, `throttle`, `brake`, `gear`, `x`, `y`, `time_s`) are fitted with natural cubic splines (`scipy.interpolate.CubicSpline`) and resampled onto a standard uniform distance grid:
-  $$D \in [0, L] \quad \text{with step } \Delta s = 5.0\text{ meters}$$
+  $$D \in [0, L] \quad \text{with step } \Delta s = 1.0\text{ meter}$$
 - Gives Driver A and Driver B exact index-to-index distance alignment for differential analysis.
 
 ### 4. Automated Corner Breakdown (`calculations/corner_analysis.py`)

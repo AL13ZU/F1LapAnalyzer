@@ -1,6 +1,6 @@
 """
 Spatial distance resampling and cubic spline interpolation module.
-Interpolates telemetry from raw ~3.7 Hz time-series onto a uniform spatial distance grid (5m steps).
+Interpolates telemetry from raw ~3.7 Hz time-series onto a uniform spatial distance grid (1m steps).
 """
 
 from typing import Dict, Tuple, Optional
@@ -17,7 +17,7 @@ class SpatialResampler:
     spatial grid, ensuring identical index alignment between Driver A and Driver B.
     """
 
-    def __init__(self, step_meters: float = 5.0):
+    def __init__(self, step_meters: float = 1.0):
         self.step_meters = step_meters
 
     def _prepare_monotonic_distance(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -55,7 +55,7 @@ class SpatialResampler:
         max_distance: Optional[float] = None
     ) -> pd.DataFrame:
         """
-        Resamples a single driver's lap telemetry onto a uniform 5-meter grid.
+        Resamples a single driver's lap telemetry onto a uniform 1-meter grid.
 
         If grid_distance is provided, uses that exact array.
         Otherwise creates np.arange(0, max_distance, step_meters).

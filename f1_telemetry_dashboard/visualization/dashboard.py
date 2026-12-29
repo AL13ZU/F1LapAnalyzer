@@ -401,7 +401,7 @@ def build_telemetry_section() -> dbc.Row:
                         dbc.CardHeader(
                             html.Div(
                                 [
-                                    html.Span("SPATIAL TELEMETRY (CUBIC SPLINE 5M GRID)", className="fw-bold text-white small"),
+                                    html.Span("SPATIAL TELEMETRY (CUBIC SPLINE 1M GRID)", className="fw-bold text-white small"),
                                     html.Span(
                                         " • Hover over graph to inspect live track position",
                                         className="text-light small ms-2",

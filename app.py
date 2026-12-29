@@ -45,7 +45,7 @@ logger = logging.getLogger("f1_dashboard")
 api_client = OpenF1Client(timeout=15.0)
 meta_fetcher = MetadataFetcher(api_client)
 telemetry_fetcher = TelemetryFetcher(api_client)
-resampler = SpatialResampler(step_meters=5.0)
+resampler = SpatialResampler(step_meters=1.0)
 micro_engine = MicroSectorEngine(num_micro_sectors=25)
 corner_engine = CornerAnalyzer()
 tire_engine = TireDegradationModel()
@@ -625,7 +625,7 @@ def load_and_compare_telemetry(
                 "Failed to load telemetry from OpenF1 (no data or rate limit)"
             )
 
-        # Spatial Resampling onto uniform 5m distance grid
+        # Spatial Resampling onto uniform 1m distance grid
         if not df_telem_b.empty:
             res_a, res_b = resampler.align_pair(df_telem_a, df_telem_b)
         else:
@@ -699,7 +699,7 @@ def load_and_compare_telemetry(
 
     corner_cols = _build_corner_columns(corner_comp_df)
     corner_records = corner_comp_df.to_dict(orient="records") if not corner_comp_df.empty else []
-    status_msg = f"Telemetry loaded successfully: {len(res_a)} spatial points (5m grid)"
+    status_msg = f"Telemetry loaded successfully: {len(res_a)} spatial points (1m grid)"
 
     return (
         telem_fig, map_fig, corner_records, corner_cols, dom_text,

@@ -44,7 +44,7 @@ def test_downcaster():
 
 def test_spatial_resampler():
     print("[TEST] Testing spatial resampler with cubic splines...")
-    resampler = SpatialResampler(step_meters=5.0)
+    resampler = SpatialResampler(step_meters=1.0)
 
     # Synthetic lap telemetry: 1000m lap
     dist_raw = np.linspace(0, 1000, 100)
@@ -77,6 +77,7 @@ def test_spatial_resampler():
 
     res_a, res_b = resampler.align_pair(df_a, df_b)
     assert len(res_a) == len(res_b), "Resampled arrays must match in length"
+    assert np.allclose(np.diff(res_a["distance"].values), 1.0), "Expected 1.0m grid spacing"
     assert "time_delta" in res_a.columns, "time_delta column must exist"
     assert "speed_delta" in res_a.columns, "speed_delta column must exist"
     print(f"  Resampler passed! Resampled grid points: {len(res_a)}")
@@ -98,6 +99,12 @@ def test_corner_analysis(res_a, res_b):
     print("[TEST] Testing corner analysis...")
     analyzer = CornerAnalyzer(min_corner_distance_m=50.0, speed_prominence_kmh=10.0)
     comp_df = analyzer.compare_corners(res_a, res_b, "VER", "HAM")
+    # Verify Driver B apex matching still finds an apex shifted by 20m on a 1m grid
+    d = np.arange(0.0, 600.0, 1.0)
+    synth_a = pd.DataFrame({"distance": d, "speed": 220.0 - 80.0 * np.exp(-((d - 300.0) / 30.0) ** 2)})
+    synth_b = pd.DataFrame({"distance": d, "speed": 220.0 - 85.0 * np.exp(-((d - 320.0) / 30.0) ** 2)})
+    shifted = analyzer.compare_corners(synth_a, synth_b, "VER", "HAM")
+    assert len(shifted) == 1 and abs(shifted.iloc[0]["HAM Apex (km/h)"] - 135.0) < 0.5, "Expected +/-40m window to find 20m-shifted apex"
     print(f"  Corner analysis passed! Turns detected: {len(comp_df)}")
     return comp_df
 
