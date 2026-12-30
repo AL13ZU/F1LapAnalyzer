@@ -94,6 +94,14 @@ def create_track_map_figure(
                 seg_color = "#AAAAAA"
                 seg_name = "Tied / Neutral"
 
+            delta_line = ""
+            if "micro_sector_delta_t" in sec_df.columns and pd.notna(sec_df["micro_sector_delta_t"].iloc[0]):
+                dt_val = float(sec_df["micro_sector_delta_t"].iloc[0])
+                if winner != "TIE":
+                    delta_line = f"Δt: <b>{abs(dt_val):.3f} s</b> ({winner} faster)<br>"
+                else:
+                    delta_line = f"Δt: <b>{dt_val:+.3f} s</b> (Tied)<br>"
+
             fig.add_trace(
                 go.Scatter(
                     x=sec_df["x"],
@@ -104,6 +112,7 @@ def create_track_map_figure(
                     hovertemplate=(
                         f"<b>Micro-Sector {sec_id}</b><br>"
                         f"Dominant: <b>{winner}</b><br>"
+                        f"{delta_line}"
                         f"Dist: %{{customdata[0]:.0f}} m<br>"
                         f"Speed: %{{customdata[1]:.1f}} km/h<extra></extra>"
                     ),
@@ -240,6 +249,7 @@ def create_track_map_figure(
         ),
         xaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
         yaxis=dict(showgrid=False, zeroline=False, showticklabels=False, scaleanchor="x", scaleratio=1),
+        uirevision="track-map",
         height=480,
     )
 

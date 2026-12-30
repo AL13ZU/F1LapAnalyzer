@@ -3,6 +3,7 @@ Metadata fetcher for OpenF1 sessions, drivers, laps, stints, pit stops, and race
 Includes automatic lap flagging (pit lap, VSC/SC, deleted track limits) and memory downcasting.
 """
 
+import re
 from typing import Dict, List, Optional
 import pandas as pd
 import numpy as np
@@ -169,18 +170,37 @@ class MetadataFetcher:
         # Cross-reference race control
         rc_df = self.get_race_control(session_key)
         if not rc_df.empty and "message" in rc_df.columns:
-            # Detect Track limits deletions
+            # Detect Track limits deletions (OpenF1 leaves driver_number null and lap_number as broadcast lap)
             track_limit_msgs = rc_df[
                 rc_df["message"].str.contains("TRACK LIMITS", case=False, na=False) &
                 rc_df["message"].str.contains("DELETED", case=False, na=False)
             ]
+            last_deleted_lap_by_driver: Dict[int, int] = {}
             for _, row in track_limit_msgs.iterrows():
-                r_lap = row.get("lap_number")
+                msg = str(row.get("message", ""))
                 r_driver = row.get("driver_number")
-                if pd.notna(r_lap):
-                    cond = (df_laps["lap_number"] == int(r_lap))
-                    if pd.notna(r_driver) and "driver_number" in df_laps.columns:
-                        cond = cond & (df_laps["driver_number"] == int(r_driver))
+                if pd.isna(r_driver):
+                    car_match = re.search(r"\bCAR\s+(\d+)\b", msg, flags=re.IGNORECASE)
+                    r_driver = int(car_match.group(1)) if car_match else None
+                else:
+                    r_driver = int(r_driver)
+
+                lap_match = re.search(r"\bLAP\s+(\d+)\b", msg, flags=re.IGNORECASE)
+                if lap_match:
+                    r_lap = int(lap_match.group(1))
+                elif "NEXT LAP" in msg.upper() and r_driver in last_deleted_lap_by_driver:
+                    r_lap = last_deleted_lap_by_driver[r_driver] + 1
+                else:
+                    raw_lap = row.get("lap_number")
+                    r_lap = int(raw_lap) if pd.notna(raw_lap) and "NEXT LAP" not in msg.upper() else None
+
+                if r_driver is not None and r_lap is not None:
+                    last_deleted_lap_by_driver[r_driver] = r_lap
+                    cond = df_laps["lap_number"] == r_lap
+                    if "driver_number" in df_laps.columns:
+                        cond = cond & (df_laps["driver_number"] == r_driver)
+                    elif driver_number is not None and r_driver != int(driver_number):
+                        continue
                     df_laps.loc[cond, "is_deleted_track_limits"] = True
 
             # Detect Safety Car / VSC laps

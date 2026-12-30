@@ -46,8 +46,10 @@ class MicroSectorEngine:
 
         df_a_out["micro_sector"] = 0
         df_a_out["dominant_driver"] = "TIE"
+        df_a_out["micro_sector_delta_t"] = 0.0
         df_b_out["micro_sector"] = 0
         df_b_out["dominant_driver"] = "TIE"
+        df_b_out["micro_sector_delta_t"] = 0.0
 
         for i in range(self.num_micro_sectors):
             d_start = sector_boundaries[i]
@@ -80,8 +82,10 @@ class MicroSectorEngine:
 
             df_a_out.loc[mask_a, "micro_sector"] = i + 1
             df_a_out.loc[mask_a, "dominant_driver"] = winner
+            df_a_out.loc[mask_a, "micro_sector_delta_t"] = round(delta_t, 3)
             df_b_out.loc[mask_b, "micro_sector"] = i + 1
             df_b_out.loc[mask_b, "dominant_driver"] = winner
+            df_b_out.loc[mask_b, "micro_sector_delta_t"] = round(delta_t, 3)
 
             summary_rows.append({
                 "micro_sector": i + 1,

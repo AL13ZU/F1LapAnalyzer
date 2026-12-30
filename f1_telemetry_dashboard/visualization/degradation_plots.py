@@ -159,7 +159,7 @@ def create_degradation_figure(
     driver_code: str = "VER",
 ) -> go.Figure:
     """
-    Renders fuel-corrected lap times against tire age with linear regression trendlines per compound.
+    Renders fuel-corrected lap times against tire age with linear regression trendlines per stint.
     """
     fig = go.Figure()
 
@@ -182,12 +182,25 @@ def create_degradation_figure(
         )
         return fig
 
-    compounds = df_processed["compound"].unique() if "compound" in df_processed.columns else ["UNKNOWN"]
+    group_col = "stint_label" if "stint_label" in df_processed.columns else "compound"
+    if group_col in df_processed.columns:
+        if "stint_number" in df_processed.columns:
+            groups = df_processed.sort_values("stint_number")[group_col].unique()
+        else:
+            groups = df_processed[group_col].unique()
+    else:
+        groups = ["UNKNOWN"]
 
-    for comp in compounds:
-        comp_str = str(comp).upper()
+    dash_styles = ["solid", "dash", "dot", "dashdot"]
+    marker_symbols = ["circle", "square", "diamond", "triangle-up"]
+
+    for idx, label in enumerate(groups):
+        label_str = str(label)
+        sub = df_processed[df_processed[group_col] == label].sort_values("tyre_age") if group_col in df_processed.columns else df_processed.sort_values("tyre_age")
+        comp_str = str(sub["compound"].iloc[0]).upper() if "compound" in sub.columns and not sub.empty else label_str.upper()
         comp_color = COMPOUND_COLORS.get(comp_str, "#888888")
-        sub = df_processed[df_processed["compound"] == comp].sort_values("tyre_age")
+        marker_symbol = marker_symbols[idx % len(marker_symbols)]
+        dash_style = dash_styles[idx % len(dash_styles)]
 
         # Scatter points
         fig.add_trace(
@@ -195,14 +208,14 @@ def create_degradation_figure(
                 x=sub["tyre_age"],
                 y=sub["lap_duration_fuel_corrected"],
                 mode="markers",
-                name=f"{driver_code} {comp_str} Laps",
-                marker=dict(size=7, color=comp_color, line=dict(color="#111111", width=1)),
-                hovertemplate=f"<b>{comp_str}</b> Age: %{{x}} laps<br>Fuel-Corrected: %{{y:.3f}} s<extra></extra>",
+                name=f"{driver_code} {label_str}",
+                marker=dict(size=7, color=comp_color, symbol=marker_symbol, line=dict(color="#111111", width=1)),
+                hovertemplate=f"<b>{label_str}</b> Age: %{{x}} laps<br>Fuel-Corrected: %{{y:.3f}} s<extra></extra>",
             )
         )
 
         # Regression line if available
-        fit_info = fits.get(str(comp))
+        fit_info = fits.get(label_str)
         if fit_info:
             slope = fit_info["slope_sec_lap"]
             intercept = fit_info["intercept"]
@@ -216,8 +229,8 @@ def create_degradation_figure(
                     x=x_line,
                     y=y_line,
                     mode="lines",
-                    name=f"{comp_str} Trend (Δ {slope:+.3f} s/lap, R²={r2:.2f})",
-                    line=dict(color=comp_color, width=2.5, dash="dash"),
+                    name=f"{label_str} (Δ {slope:+.3f} s/lap, R²={r2:.2f})",
+                    line=dict(color=comp_color, width=2.5, dash=dash_style),
                     hoverinfo="name",
                 )
             )

@@ -69,9 +69,11 @@ def create_telemetry_figure(
         t = df["time_s"].values if "time_s" in df.columns else np.zeros(len(df))
         return np.column_stack([x, y, dist, spd, t])
 
+    custom_a = get_custom_data(df_a) if not df_a.empty else None
+    custom_b = get_custom_data(df_b) if not df_b.empty else None
+
     # 1. SPEED SUBPLOT
     if not df_a.empty:
-        custom_a = get_custom_data(df_a)
         fig.add_trace(
             go.Scatter(
                 x=df_a["distance"],
@@ -87,7 +89,6 @@ def create_telemetry_figure(
         )
 
     if not df_b.empty:
-        custom_b = get_custom_data(df_b)
         fig.add_trace(
             go.Scatter(
                 x=df_b["distance"],
@@ -111,6 +112,7 @@ def create_telemetry_figure(
                 mode="lines",
                 name=f"{driver_a_code} Throttle",
                 line=dict(color=color_a, width=1.8),
+                customdata=custom_a,
                 hovertemplate=f"<b>{driver_a_code} Throttle</b>: %{{y:.0f}}%<extra></extra>",
             ),
             row=2,
@@ -127,6 +129,7 @@ def create_telemetry_figure(
                     line=dict(color="#FF4136", width=1.5),
                     fill="tozeroy",
                     fillcolor="rgba(255, 65, 54, 0.25)",
+                    customdata=custom_a,
                     hovertemplate=f"<b>{driver_a_code} Brake</b>: %{{y:.0f}}%<extra></extra>",
                 ),
                 row=2,
@@ -141,6 +144,7 @@ def create_telemetry_figure(
                 mode="lines",
                 name=f"{driver_b_code} Throttle",
                 line=dict(color=color_b, width=1.6, dash="dot"),
+                customdata=custom_b,
                 hovertemplate=f"<b>{driver_b_code} Throttle</b>: %{{y:.0f}}%<extra></extra>",
             ),
             row=2,
@@ -156,6 +160,7 @@ def create_telemetry_figure(
                     line=dict(color="#FF851B", width=1.4, dash="dot"),
                     fill="tozeroy",
                     fillcolor="rgba(255, 133, 27, 0.20)",
+                    customdata=custom_b,
                     hovertemplate=f"<b>{driver_b_code} Brake</b>: %{{y:.0f}}%<extra></extra>",
                 ),
                 row=2,
@@ -171,6 +176,7 @@ def create_telemetry_figure(
                 mode="lines",
                 name=f"{driver_a_code} Gear",
                 line=dict(color=color_a, width=1.8, shape="hv"),
+                customdata=custom_a,
                 hovertemplate=f"<b>{driver_a_code} Gear</b>: %{{y}}<extra></extra>",
             ),
             row=3,
@@ -184,6 +190,7 @@ def create_telemetry_figure(
                 mode="lines",
                 name=f"{driver_b_code} Gear",
                 line=dict(color=color_b, width=1.6, dash="dot", shape="hv"),
+                customdata=custom_b,
                 hovertemplate=f"<b>{driver_b_code} Gear</b>: %{{y}}<extra></extra>",
             ),
             row=3,
@@ -206,6 +213,7 @@ def create_telemetry_figure(
                 line=dict(color="#FFFFFF", width=2.0),
                 fill="tozeroy",
                 fillcolor="rgba(54, 113, 198, 0.35)",  # Filled with driver A advantage
+                customdata=custom_a,
                 hovertemplate="<b>Δt</b>: %{y:+.3f} s<extra></extra>",
             ),
             row=4,
@@ -239,6 +247,10 @@ def create_telemetry_figure(
         plot_bgcolor="#1b1b24",
         font=dict(family="Titillium Web, Roboto, Arial, sans-serif", color="#F1F5F9", size=11),
         hovermode="x unified",
+        hoversubplots="axis",
+        hoverdistance=-1,
+        spikedistance=-1,
+        clickmode="event",
         margin=dict(l=55, r=25, t=35, b=40),
         legend=dict(
             orientation="h",
@@ -257,6 +269,7 @@ def create_telemetry_figure(
         showspikes=True,
         spikemode="across",
         spikesnap="cursor",
+        spikedash="solid",
         spikethickness=1,
         spikecolor="#00FFFF",
     )

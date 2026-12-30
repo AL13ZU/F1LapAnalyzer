@@ -24,13 +24,13 @@ class TireDegradationModel:
         self.outlier_cutoff_pct = outlier_cutoff_pct
 
     def filter_valid_pace_laps(self, df_laps: pd.DataFrame) -> pd.DataFrame:
-        """Filters out pit laps, SC/VSC laps, deleted laps, and pace outliers."""
+        """Filters out Lap 1, pit laps, SC/VSC laps, deleted laps, and pace outliers."""
         if df_laps.empty or "lap_duration" not in df_laps.columns:
             return pd.DataFrame()
 
         df = df_laps.copy()
         df = df.dropna(subset=["lap_duration", "lap_number"])
-        df = df[df["lap_duration"] > 0].reset_index(drop=True)
+        df = df[(df["lap_duration"] > 0) & (df["lap_number"] > 1)].reset_index(drop=True)
 
         # Exclude pit laps
         if "is_pit_lap" in df.columns:
@@ -61,13 +61,16 @@ class TireDegradationModel:
             return df_laps
 
         df = df_laps.copy()
+        df["stint_number"] = 1
         df["compound"] = "UNKNOWN"
         df["tyre_age"] = df["lap_number"]
 
         if df_stints.empty or "lap_start" not in df_stints.columns:
             return df
 
-        for _, stint in df_stints.iterrows():
+        for idx, (_, stint) in enumerate(df_stints.iterrows(), start=1):
+            stint_num = stint.get("stint_number", idx)
+            stint_num = int(stint_num) if pd.notna(stint_num) else idx
             l_start = stint.get("lap_start", 1)
             l_end = stint.get("lap_end", 999)
             compound = str(stint.get("compound", "UNKNOWN")).upper()
@@ -76,6 +79,7 @@ class TireDegradationModel:
                 age_at_start = 0
 
             mask = (df["lap_number"] >= l_start) & (df["lap_number"] <= l_end)
+            df.loc[mask, "stint_number"] = stint_num
             df.loc[mask, "compound"] = compound
             df.loc[mask, "tyre_age"] = (df.loc[mask, "lap_number"] - l_start + age_at_start + 1)
 
@@ -87,12 +91,12 @@ class TireDegradationModel:
         df_stints: Optional[pd.DataFrame] = None
     ) -> Tuple[pd.DataFrame, Dict[str, Dict]]:
         """
-        Calculates fuel-corrected lap times and fits linear regression per tire compound.
+        Calculates fuel-corrected lap times and fits linear regression per stint.
 
         Returns:
-            processed_df: DataFrame with t_fuel_corrected and tyre_age
-            fits: Dictionary mapping compound name to fit statistics:
-                  {compound: {'slope_sec_lap': a, 'intercept': b, 'r_squared': r2, 'count': n}}
+            processed_df: DataFrame with lap_duration_fuel_corrected, tyre_age, stint_number, and stint_label
+            fits: Dictionary mapping stint label to fit statistics:
+                  {stint_label: {'stint_number': n, 'compound': c, 'slope_sec_lap': a, 'intercept': b, 'r_squared': r2, 'laps_count': k}}
         """
         valid_laps = self.filter_valid_pace_laps(df_laps)
         if valid_laps.empty:
@@ -101,6 +105,8 @@ class TireDegradationModel:
         if df_stints is not None and not df_stints.empty:
             valid_laps = self.match_stints(valid_laps, df_stints)
         else:
+            if "stint_number" not in valid_laps.columns:
+                valid_laps["stint_number"] = 1
             if "compound" not in valid_laps.columns:
                 valid_laps["compound"] = "UNKNOWN"
             if "tyre_age" not in valid_laps.columns:
@@ -112,15 +118,20 @@ class TireDegradationModel:
         valid_laps["lap_duration_fuel_corrected"] = valid_laps["lap_duration"] + valid_laps["fuel_correction_s"]
 
         fits: Dict[str, Dict] = {}
-        compounds = valid_laps["compound"].unique()
+        valid_laps["stint_label"] = ""
 
-        for comp in compounds:
-            comp_df = valid_laps[valid_laps["compound"] == comp]
+        for (stint_num, comp), comp_df in valid_laps.groupby(["stint_number", "compound"], sort=True, observed=True):
+            stint_int = int(stint_num) if pd.notna(stint_num) else 1
+            comp_str = str(comp).upper()
+            stint_label = f"Stint {stint_int} {comp_str}"
+            valid_laps.loc[comp_df.index, "stint_label"] = stint_label
             if len(comp_df) >= 3:
                 x = comp_df["tyre_age"].values.astype(float)
                 y = comp_df["lap_duration_fuel_corrected"].values.astype(float)
                 res = linregress(x, y)
-                fits[str(comp)] = {
+                fits[stint_label] = {
+                    "stint_number": stint_int,
+                    "compound": comp_str,
                     "slope_sec_lap": round(float(res.slope), 4),
                     "intercept": round(float(res.intercept), 3),
                     "r_squared": round(float(res.rvalue ** 2), 3),

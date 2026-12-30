@@ -88,7 +88,14 @@ def _build_corner_columns(df: pd.DataFrame) -> List[Dict[str, str]]:
             {"name": "A Trail (m)", "id": "A Trail (m)"},
             {"name": "B Trail (m)", "id": "B Trail (m)"},
         ]
-    return [{"name": col.replace("Delta", "Δ"), "id": col} for col in df.columns]
+    cols: List[Dict] = []
+    for col in df.columns:
+        spec: Dict = {"name": col.replace("Delta", "Δ"), "id": col}
+        if "Apex" in col:
+            spec["type"] = "numeric"
+            spec["format"] = {"specifier": ".2f"}
+        cols.append(spec)
+    return cols
 
 
 # =====================================================================
@@ -708,32 +715,40 @@ def load_and_compare_telemetry(
 
 
 # =====================================================================
-# CLIENTSIDE CALLBACK: Linked Cursor Hover (Zero latency, ~60 FPS)
-# Synchronizes telemetry graph distance hover with 2D track map indicator dot
+# CLIENTSIDE CALLBACK: Linked Cursor Hover & Click (Zero latency, ~60 FPS)
+# Synchronizes telemetry graph distance hover/click with 2D track map dot
 # =====================================================================
 app.clientside_callback(
     """
-    function(hoverData, currentMapFig) {
-        if (!hoverData || !hoverData.points || hoverData.points.length === 0) {
+    function(hoverData, clickData, currentMapFig) {
+        var ctx = window.dash_clientside.callback_context;
+        var eventData = hoverData;
+        if (ctx && ctx.triggered && ctx.triggered.length > 0 && ctx.triggered[0].prop_id.endsWith(".clickData")) {
+            eventData = clickData;
+        }
+        if (!eventData || !eventData.points || eventData.points.length === 0) {
             return window.dash_clientside.no_update;
         }
         if (!currentMapFig || !currentMapFig.data) {
             return window.dash_clientside.no_update;
         }
 
-        var pt = hoverData.points[0];
         var xCoord = null;
         var yCoord = null;
         var hoverLabel = "Track Position";
 
-        // Extract customdata: [x, y, dist, speed, time_s]
-        if (pt.customdata && pt.customdata.length >= 2) {
-            xCoord = pt.customdata[0];
-            yCoord = pt.customdata[1];
-            if (pt.customdata.length >= 4) {
-                var d = Math.round(pt.customdata[2]);
-                var s = Math.round(pt.customdata[3]);
-                hoverLabel = "Dist: " + d + "m | Speed: " + s + " km/h";
+        // Find the first hovered/clicked point carrying [x, y, dist, speed, time_s]
+        for (var j = 0; j < eventData.points.length; j++) {
+            var pt = eventData.points[j];
+            if (pt.customdata && pt.customdata.length >= 2) {
+                xCoord = pt.customdata[0];
+                yCoord = pt.customdata[1];
+                if (pt.customdata.length >= 4) {
+                    var d = Math.round(pt.customdata[2]);
+                    var s = Math.round(pt.customdata[3]);
+                    hoverLabel = "Dist: " + d + "m | Speed: " + s + " km/h";
+                }
+                break;
             }
         }
 
@@ -768,6 +783,7 @@ app.clientside_callback(
     """,
     Output("track-map-graph", "figure", allow_duplicate=True),
     Input("telemetry-graph", "hoverData"),
+    Input("telemetry-graph", "clickData"),
     State("track-map-graph", "figure"),
     prevent_initial_call=True,
 )

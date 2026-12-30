@@ -91,6 +91,7 @@ def test_micro_sectors(res_a, res_b):
     assert len(summary) == 10, f"Expected 10 micro-sectors, got {len(summary)}"
     assert "winner" in summary.columns
     assert "dominant_driver" in tag_a.columns
+    assert "micro_sector_delta_t" in tag_a.columns
     print(f"  Micro-sector engine passed! Sectors generated: {len(summary)}")
     return summary, tag_a
 
@@ -121,12 +122,59 @@ def test_tire_degradation():
         "is_deleted_track_limits": [False] * 20,
     })
     processed, fits = model.fit_degradation(laps_data)
-    assert "MEDIUM" in fits, "MEDIUM fit should be present"
+    assert "Stint 1 MEDIUM" in fits, f"Stint 1 MEDIUM fit should be present, got {list(fits.keys())}"
+    assert 1 not in processed["lap_number"].values, "Lap 1 should be excluded from tire degradation"
     assert "fuel_correction_s" in processed.columns, "fuel_correction_s should be present"
     assert "lap_duration_fuel_corrected" in processed.columns, "lap_duration_fuel_corrected should be present"
-    slope = fits["MEDIUM"]["slope_sec_lap"]
+    slope = fits["Stint 1 MEDIUM"]["slope_sec_lap"]
     assert abs(slope - 0.13) < 0.02, f"Expected fuel-corrected slope near +0.13 s/lap, got {slope:+.4f}"
-    print(f"  Tire degradation model passed! Medium slope: {slope:+.4f} s/lap, R2: {fits['MEDIUM']['r_squared']}")
+
+    # Verify separate stints of the same compound are NOT pooled
+    two_stints_laps = pd.DataFrame({
+        "lap_number": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "lap_duration": [99.0, 96.0, 96.1, 96.2, 96.3, 94.0, 94.2, 94.4, 94.6],
+        "is_pit_lap": [False] * 9,
+        "is_vsc_sc": [False] * 9,
+        "is_deleted_track_limits": [False] * 9,
+    })
+    two_stints = pd.DataFrame({
+        "stint_number": [1, 2],
+        "lap_start": [1, 6],
+        "lap_end": [5, 9],
+        "compound": ["SOFT", "SOFT"],
+        "tyre_age_at_start": [3, 0],
+    })
+    p2, f2 = model.fit_degradation(two_stints_laps, two_stints)
+    assert set(f2.keys()) == {"Stint 1 SOFT", "Stint 2 SOFT"}, f"Expected separate stint fits, got {list(f2.keys())}"
+    assert 1 not in p2["lap_number"].values, "Lap 1 should be excluded"
+    print(f"  Tire degradation model passed! Stint 1 MEDIUM slope: {slope:+.4f} s/lap, R2: {fits['Stint 1 MEDIUM']['r_squared']}")
+
+
+def test_track_limit_parsing():
+    print("[TEST] Testing race control track-limits parsing...")
+    from ingestion.metadata_fetcher import MetadataFetcher
+
+    class _FakeClient:
+        def get(self, endpoint, params=None):
+            if endpoint == "pit":
+                return []
+            if endpoint == "race_control":
+                return [
+                    {"lap_number": 5, "driver_number": None, "message": "CAR 4 (NOR) TIME 1:37.787 DELETED - TRACK LIMITS AT TURN 15 LAP 3 18:08:35"},
+                    {"lap_number": 5, "driver_number": None, "message": "CAR 4 (NOR) TIME 1:37.450 DELETED - TRACK LIMITS AT TURN 15 (NEXT LAP)"},
+                    {"lap_number": 47, "driver_number": None, "message": "CAR 1 (VER) TIME 1:34.193 DELETED - TRACK LIMITS AT TURN 4 LAP 46 19:16:58"},
+                ]
+            return []
+
+    mf = MetadataFetcher(_FakeClient())
+    df_ver = pd.DataFrame({"driver_number": [1] * 50, "lap_number": list(range(1, 51))})
+    res_ver = mf._enrich_lap_flags(df_ver, session_key=0, driver_number=1)
+    assert res_ver.loc[res_ver["is_deleted_track_limits"], "lap_number"].tolist() == [46]
+
+    df_nor = pd.DataFrame({"driver_number": [4] * 10, "lap_number": list(range(1, 11))})
+    res_nor = mf._enrich_lap_flags(df_nor, session_key=0, driver_number=4)
+    assert res_nor.loc[res_nor["is_deleted_track_limits"], "lap_number"].tolist() == [3, 4]
+    print("  Track-limits parsing passed!")
 
 
 def test_ideal_lap():
@@ -154,6 +202,7 @@ def test_visualizations(res_a, res_b, tag_a, corner_df):
 
     map_fig = create_track_map_figure(tag_a, "VER", "HAM", "#3671C6", "#6CD3BF", corner_df)
     assert map_fig is not None and len(map_fig.data) > 0
+    assert any(t.hovertemplate and "Δt:" in t.hovertemplate for t in map_fig.data), "Micro-sector hover should include delta time"
 
     timeline_fig = create_lap_timeline_figure(pd.DataFrame({"lap_number": [1, 2], "lap_duration": [90.0, 91.0]}))
     assert timeline_fig is not None
@@ -178,6 +227,7 @@ def main():
     summary, tag_a = test_micro_sectors(res_a, res_b)
     corner_df = test_corner_analysis(res_a, res_b)
     test_tire_degradation()
+    test_track_limit_parsing()
     test_ideal_lap()
     test_visualizations(res_a, res_b, tag_a, corner_df)
     test_memory_purge()

@@ -117,7 +117,7 @@ class CornerAnalyzer:
 
         return {
             "apex_distance_m": round(d_apex, 1),
-            "apex_speed_kmh": round(v_apex, 1),
+            "apex_speed_kmh": round(v_apex, 2),
             "braking_point_m": round(braking_point_m, 1) if not np.isnan(braking_point_m) else None,
             "throttle_pickup_m": round(throttle_point_m, 1) if not np.isnan(throttle_point_m) else None,
             "trail_braking_m": round(trail_into_apex_m, 1),
@@ -169,7 +169,7 @@ class CornerAnalyzer:
                 if (b_metrics and a_metrics["braking_point_m"] and b_metrics["braking_point_m"]) else None,
                 f"{driver_a_code} Apex (km/h)": a_metrics["apex_speed_kmh"],
                 f"{driver_b_code} Apex (km/h)": b_metrics["apex_speed_kmh"] if b_metrics else None,
-                "Apex Delta (km/h)": round(a_metrics["apex_speed_kmh"] - b_metrics["apex_speed_kmh"], 1)
+                "Apex Delta (km/h)": round(a_metrics["apex_speed_kmh"] - b_metrics["apex_speed_kmh"], 2)
                 if b_metrics else None,
                 f"{driver_a_code} Throttle (m)": a_metrics["throttle_pickup_m"],
                 f"{driver_b_code} Throttle (m)": b_metrics["throttle_pickup_m"] if b_metrics else None,
