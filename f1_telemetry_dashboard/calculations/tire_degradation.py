@@ -10,6 +10,9 @@ from scipy.stats import linregress
 
 from security.data_downcaster import downcast_dataframe
 
+#CHANGE THIS
+
+fuel_effect_per_lap = 0.050
 
 class TireDegradationModel:
     """
@@ -19,7 +22,7 @@ class TireDegradationModel:
       Degradation model: t_corrected = a * TireAge + b
     """
 
-    def __init__(self, fuel_effect_per_lap_s: float = 0.050, outlier_cutoff_pct: float = 1.07):
+    def __init__(self, fuel_effect_per_lap_s: float = fuel_effect_per_lap, outlier_cutoff_pct: float = 1.07):
         self.fuel_effect_per_lap_s = fuel_effect_per_lap_s
         self.outlier_cutoff_pct = outlier_cutoff_pct
 

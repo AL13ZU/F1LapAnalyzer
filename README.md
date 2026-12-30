@@ -80,6 +80,7 @@ f1_telemetry_dashboard/
 - Filters out pit in/out laps, SC/VSC laps, and deleted track limits laps.
 - Corrects for fuel mass burn ($\approx -0.050$ s/lap pace advantage due to fuel reduction):
   $$t_{\text{corrected}} = t_{\text{lap}} + 0.050 \times (L - 1)$$
+  TO change it enter to the file. Change the variable fuel_effect_per_lap
 - Fits linear regression per tire compound ($t_{\text{corrected}} = a \cdot \text{TireAge} + b$) to extract degradation slope ($a = \text{sec/lap}$) and $R^2$.
 
 ### 7. Theoretical Ideal Lap Builder (`calculations/ideal_lap.py`)
